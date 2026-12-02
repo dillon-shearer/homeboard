@@ -151,3 +151,18 @@ def test_main_starts_the_idle_timer_so_a_boot_connection_is_let_go(monkeypatch):
     assert started == [True]
     assert created[0].mac == "AA:BB:CC:DD:EE:FF"
     assert created[0].state.deadline - created[0].state.stopped_at == 3 * 60
+
+
+def test_soloist_restart_runs_systemctl_and_reports_failure(server, monkeypatch):
+    url, _ = server
+    ran = []
+
+    class Done:
+        def __init__(self, code):
+            self.returncode = code
+
+    monkeypatch.setattr(helperd.subprocess, "run", lambda cmd, **kw: ran.append(cmd) or Done(0))
+    assert call(url + "/soloist/restart", "POST", {}) == (200, {"restarted": True})
+    assert ran == [["sudo", "-n", "systemctl", "restart", "homeboard-soloist"]]
+    monkeypatch.setattr(helperd.subprocess, "run", lambda cmd, **kw: Done(1))
+    assert call(url + "/soloist/restart", "POST", {}) == (500, {"restarted": False})

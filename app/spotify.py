@@ -28,6 +28,14 @@ SETTLE_S = (0.5, 1.5, 3, 6)
 STATE_TTL_S = 600
 LIMIT_S = 30
 LIMIT_MAX_S = 600
+HELPER_URL = "http://127.0.0.1:8002"
+NO_SPEAKER = "Could not reach the Home Board speaker. Try again."
+DEVICE_WAIT_S = 3
+DEVICE_POLL_S = 1
+DEVICE_EVERY_S = 10
+RESTART_WAIT_S = 20
+RESTART_EVERY_S = 300
+RESTART_TIMEOUT_S = 20
 
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
@@ -39,6 +47,9 @@ _settle: dict = {"job": None, "worker": None}
 _settle_cv = threading.Condition()
 _states: dict[str, float] = {}
 _limit: dict = {}
+_device: dict = {}
+_restart: dict = {}
+_restart_lock = threading.Lock()
 
 
 class NotLinked(Exception):
@@ -144,6 +155,8 @@ def forget(data_dir=None) -> None:
         _token.clear()
         _profile.clear()
         _limit.clear()
+        _device.clear()
+        _restart.clear()
     with _now_lock:
         _now.clear()
 
@@ -274,12 +287,70 @@ def api(data_dir, method: str, path: str, payload=None, query=None):
     return data
 
 
-def _board(data_dir) -> dict:
+def _find(data_dir) -> dict | None:
     devices = (api(data_dir, "GET", "/me/player/devices") or {}).get("devices") or []
     board = next((d for d in devices if d.get("name") == DEVICE_NAME), None)
-    if board is None:
-        raise SpotifyError(409, "Home Board speaker not found")
+    with _lock:
+        _device["at"] = _clock()
+        _device["state"] = {
+            "found": board is not None,
+            "active": bool(board and board.get("is_active")),
+        }
     return board
+
+
+def _wait_for(data_dir, until: float) -> dict | None:
+    while True:
+        board = _find(data_dir)
+        if board is not None or _clock() >= until:
+            return board
+        time.sleep(max(0.0, min(DEVICE_POLL_S, until - _clock())))
+
+
+def restart_speaker() -> bool:
+    req = urllib.request.Request(
+        HELPER_URL + "/soloist/restart",
+        data=b"{}",
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=RESTART_TIMEOUT_S) as resp:
+            return resp.status == 200
+    except (OSError, ValueError):
+        return False
+
+
+def _after_restart(data_dir) -> dict | None:
+    with _restart_lock:
+        at = _restart.get("at")
+        if at is None or _clock() - at >= RESTART_EVERY_S:
+            log.warning("Home Board speaker missing from Spotify devices, restarting Soloist")
+            _restart["at"] = at = _clock()
+            if not restart_speaker():
+                log.warning("Soloist restart failed")
+                return None
+    if _clock() >= at + RESTART_WAIT_S:
+        return None
+    return _wait_for(data_dir, at + RESTART_WAIT_S)
+
+
+def _board(data_dir) -> dict:
+    board = _wait_for(data_dir, _clock() + DEVICE_WAIT_S)
+    if board is None:
+        board = _after_restart(data_dir)
+    if board is None:
+        raise SpotifyError(409, NO_SPEAKER)
+    return board
+
+
+def device(data_dir) -> dict:
+    with _lock:
+        if _device.get("state") and _clock() - _device["at"] < DEVICE_EVERY_S:
+            return dict(_device["state"])
+    _find(data_dir)
+    with _lock:
+        return dict(_device["state"])
 
 
 def _take_over(data_dir, play: bool) -> str:
