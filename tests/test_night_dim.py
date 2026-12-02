@@ -1,3 +1,4 @@
+import time
 from datetime import datetime
 
 import pytest
@@ -6,6 +7,8 @@ from fastapi.testclient import TestClient
 from app import db, events, nightdim
 from app.main import create_app
 from tests.test_tv_admin import SETTINGS_JS, _tv, needs_node
+
+REAL_START = nightdim.start
 
 
 @pytest.fixture
@@ -131,3 +134,36 @@ def test_phone_night_controls_put_only_their_field():
         {"method": "PUT", "url": "/api/settings", "body": {"night_brightness": 45}},
         {"method": "PUT", "url": "/api/settings", "body": {"day_brightness": 90}},
     ]
+
+
+def test_app_start_runs_the_night_dim_thread(tmp_path, monkeypatch):
+    monkeypatch.setattr(nightdim, "start", REAL_START)
+    with TestClient(create_app(tmp_path)):
+        conn = db.connect(tmp_path / "homeboard.db")
+        try:
+            deadline = time.monotonic() + 5
+            while db.get_settings(conn)["night_dim_last"] is None:
+                assert time.monotonic() < deadline
+                time.sleep(0.02)
+        finally:
+            conn.close()
+
+
+@needs_node
+def test_phone_night_steppers_move_by_five():
+    r = _tv(
+        """
+        document.dispatchEvent = () => {};
+        globalThis.CustomEvent = function () {};
+        Object.assign(server.settings, { night_dim: true, night_start: "22:00",
+          night_end: "08:00", night_brightness: 40, day_brightness: 100 });
+        await settle();
+        all["night-brightness-plus"].fire("click");
+        all["day-brightness-minus"].fire("click");
+        const until = Date.now() + 5000;
+        while (calls.length < 2 && Date.now() < until) await new Promise((r) => setTimeout(r, 20));
+        console.log(JSON.stringify(calls.map((c) => c.body)));
+        """,
+        SETTINGS_JS,
+    )
+    assert r == [{"night_brightness": 45}, {"day_brightness": 95}]

@@ -75,7 +75,7 @@ function make(tag, id) {
     addEventListener: (k, fn) => { (listeners[k] = listeners[k] || []).push(fn); },
     fire: (k) => {
       if (e.disabled) return;
-      (listeners[k] || []).forEach((fn) => fn({ currentTarget: e, target: e, preventDefault() {} }));
+      (listeners[k] || []).forEach((fn) => fn({ currentTarget: e, target: e, detail: 0, preventDefault() {} }));
     },
     focus() {},
     appendChild: (c) => { c.parentNode = e; e.children.push(c); return c; },
