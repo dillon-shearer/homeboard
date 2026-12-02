@@ -130,6 +130,7 @@ html, body {
 #caption {
   width: max-content;
   max-width: 90vw;
+  flex-shrink: 0;
   overflow-wrap: break-word;
   font-size: var(--caption-size);
   text-shadow: 0 0 1vh #000, 0 0 0.4vh #000;

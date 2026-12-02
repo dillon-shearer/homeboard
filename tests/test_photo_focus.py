@@ -9,8 +9,11 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.main import create_app
+from app import spotify
 from tests.chrome import api, api_at, needs_chrome
+from tests.test_now_playing_cover import _seed
 from tests.test_admin_logic import ADMIN_JS, needs_node
+from tests.test_tv_spotify import _playing, _png
 
 
 def _jpeg(size, color=(200, 50, 50)):
@@ -385,7 +388,8 @@ def _apart(a, b):
 
 
 @needs_chrome
-def test_caption_never_runs_under_clock_date_or_cover(chrome, server):
+def test_caption_never_runs_under_clock_date_or_cover(chrome, server, monkeypatch):
+    monkeypatch.setattr(spotify, "now_playing", lambda data_dir: _playing(cover=_png((200, 40, 40), 200)))
     long_text = ("Grandma and the kids at the lake house on the first warm day of summer " * 3)[:120]
     with api_at(server) as c:
         p = _upload(c)
@@ -436,3 +440,14 @@ def test_caption_never_runs_under_clock_date_or_cover(chrome, server):
     chrome.send("Page.navigate", {"url": f"{server}/"})
     cut = _fit(chrome, lambda o: o["cell"] == "cell-bottom-center" and o["text"].endswith("..."))
     assert cut["lines"] <= 3 and abs(cut["font"] - 0.6 * 72) < 0.5, cut
+    _seed(server)
+    stack = {"caption_size": 5, "clock_size": 12, "date_size": 8, "cover_show": True}
+    stack.update({f"{k}_pos": "bottom-left" for k in ("caption", "clock", "date", "cover")})
+    api.put(f"{server}/api/settings", json=stack)
+    api.patch(f"{server}/api/photos/{p['id']}", json={"caption": "Beach day with Nana"})
+    chrome.send("Page.navigate", {"url": f"{server}/"})
+    whole = _fit(chrome, lambda o: not o["cover"]["hidden"] and o["text"] and o["clock"]["bottom"] > 0)
+    assert whole["text"] == "Beach day with Nana" and whole["lines"] == 1, whole
+    assert abs(whole["font"] - 30) < 0.5, whole
+    for name in ("clock", "date", "cover"):
+        assert _apart(whole["caption"], whole[name]), (name, whole)
