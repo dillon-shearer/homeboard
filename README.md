@@ -14,13 +14,15 @@ Install the dependencies and the test tools:
 python -m pip install -r requirements-dev.txt
 ```
 
-Run the tests:
+Run the full suite:
 
 ```
 python -m pytest -q -n 4
 ```
 
-Never use `-n auto`: it starts one worker and one Chrome per core and locks up the PC. The board's `test` step uses 4 workers and runs nothing when a ticket changes no file under `app/`, `deploy/`, `tests/` or `requirements*.txt`.
+Never use `-n auto`: it starts one worker and one Chrome per core and locks up the PC.
+
+The board's `test` step runs `python tests/run_changed.py`. A ticket runs only the tests for the areas its changed files belong to (lists, calendar, TV page, sound and Spotify, deploy and so on), using 4 workers. A change to a shared file (`app/main.py`, `app/db.py`, `tests/conftest.py`, `win95.css`, requirements and the like) or to a file in no area runs the full suite. A ticket that changes no file under `app/`, `deploy/`, `tests/` or `requirements*.txt` runs nothing. `python tests/run_changed.py --list <files>` prints what would run. The area map lives in that script; `tests/test_run_changed.py` fails when a file under `app/` or `deploy/`, or a test file, is in no area, so add new files to it.
 
 Test scratch files (pytest folders, Chrome profiles) always go to the local temp folder, `%LOCALAPPDATA%\Temp\homeboard-tests` on Windows and `/tmp/homeboard-tests` elsewhere, whatever TEMP, TMP and TMPDIR say. `tests/conftest.py` sets this.
 
