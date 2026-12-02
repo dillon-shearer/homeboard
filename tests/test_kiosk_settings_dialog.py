@@ -110,6 +110,25 @@ def test_kiosk_settings_dialog(chrome, server, helper):
     puts = _puts(chrome)
     settings = api.get(f"{server}/api/settings").json()
 
+    chrome.wait("__test.heard('settings_changed') >= 3 && window.__inflight === 0")
+    chrome.eval(
+        "(() => { const real = window.fetch; window.fetch = function (url, opts) {"
+        " if (url !== '/api/settings' || (opts && opts.method) || window.__release)"
+        " return real.apply(this, arguments);"
+        " const p = real.apply(this, arguments);"
+        " return new Promise(res => { window.__release = () => { res(p);"
+        " return p.then(r => r.clone().json()).then(() => true); }; }); }; })()"
+    )
+    api.put(f"{server}/api/settings", json={"captions": True})
+    chrome.wait(
+        "__test.heard('settings_changed') >= 4 && !!window.__release && window.__inflight === 0"
+    )
+    chrome.eval(f"{KIOSK}.querySelector('input[data-field=shuffle]').click()")
+    chrome.wait("window.__inflight === 0")
+    chrome.run("window.__release()")
+    chrome.run("new Promise(r => setTimeout(() => r(true), 0))")
+    stale_shuffle = chrome.eval(f"{KIOSK}.querySelector('input[data-field=shuffle]').checked")
+
     chrome.eval("document.getElementById('cp-kiosk-done').click()")
     closed = chrome.eval(f"{KIOSK}.hidden")
     still_open = chrome.eval(OPEN)
@@ -130,6 +149,7 @@ def test_kiosk_settings_dialog(chrome, server, helper):
         {"shuffle": True},
     ]
     assert shuffle_box is True
+    assert stale_shuffle is False
     assert settings["interval_s"] == 15
     assert settings["channel_timeout_min"] == 2
     assert settings["shuffle"] is True

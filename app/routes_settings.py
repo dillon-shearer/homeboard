@@ -164,7 +164,7 @@ def status(request: Request, conn: Conn):
     hostname = socket.gethostname()
     return {
         "display_connected": events.display_connected(),
-        "photo_count": len(db.list_photos(conn)),
+        "photo_count": len(db.list_pool(conn)),
         "current_photo_id": db.get_current_photo_id(conn),
         "channel": db.get_settings(conn)["channel"],
         "screen_id": db.get_settings(conn)["screen_id"],
