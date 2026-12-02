@@ -908,7 +908,10 @@ def test_long_tv_list_scrolls_under_the_finger(chrome, server):
     _swipe(chrome, [{"x": ticked["x"], "y": ticked["top"] + 20 + 25 * i} for i in range(11)])
     up = _until(lambda: _json(chrome, LONG), lambda o: o["scroll"] < ticked["scroll"])
     scrolled_hidden = chrome.eval(HIDDEN)
-    chrome.eval(f"{LONG_UL}.scrollTop = 0")
+    api.put(f"{server}/api/settings", json={"channel": "photos", "screen_id": screen["id"]})
+    away = _until(lambda: _json(chrome, LONG), lambda o: o["scroll"] == 0)
+    _show_screen(server, screen)
+    chrome.wait("document.getElementById('channel').style.transform === 'translateX(0px)'")
     top = _steady(chrome, LONG, lambda o: o["scroll"] == 0)
     chrome.wait(SETTLED)
     _swipe(chrome, [{"x": top["x"], "y": top["top"] + 10 + 35 * i} for i in range(11)])
@@ -924,7 +927,8 @@ def test_long_tv_list_scrolls_under_the_finger(chrome, server):
     assert end["lastIn"] and end["scroll"] > 0 and end["more"] == 0
     assert api_done is True
     assert ticked["lastDone"] and abs(ticked["scroll"] - end["scroll"]) <= 1
-    assert up["scroll"] < ticked["scroll"] and scrolled_hidden is True
+    assert 0 < up["scroll"] < ticked["scroll"] and scrolled_hidden is True
+    assert away["scroll"] == 0 and top["rows"] == 40
     assert moved["screen_id"] != screen["id"]
     assert chrome.eval("window.__errors") == []
 

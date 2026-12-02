@@ -1106,6 +1106,11 @@
     countEl.textContent = screenLabel(state.screens, screen);
     var widgets = screen ? screen.widgets : [];
     if (state.settings.channel !== dayChannel) closeDay();
+    if (state.settings.channel !== "screen") {
+      Array.prototype.forEach.call(screenEl.querySelectorAll(".tv-lists-body ul[data-list]"), function (u) {
+        u.scrollTop = 0;
+      });
+    }
     syncSpotify();
     if (key !== builtKey) {
       builtKey = key;
