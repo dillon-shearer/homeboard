@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import db, settings
+from app import db, nightdim, settings
 from app.auth import TunnelGate
 from app.routes_calendar import router as calendar_router
 from app.routes_collections import router as collections_router
@@ -45,7 +45,11 @@ async def lifespan(app: FastAPI):
         db.migrate(conn)
     finally:
         conn.close()
-    yield
+    stop = nightdim.start(app.state.db_path)
+    try:
+        yield
+    finally:
+        stop.set()
 
 
 templates = Jinja2Templates(directory=APP_DIR / "templates")

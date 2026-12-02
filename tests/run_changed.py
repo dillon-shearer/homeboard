@@ -124,6 +124,7 @@ AREAS = {
             "tests/test_caption_*.py",
             "tests/test_clock_minute.py",
             "tests/test_brightness.py",
+            "tests/test_night_dim.py",
             "tests/test_overlay_settings.py",
             "tests/test_channel.py",
             "tests/test_tv_slide.py",
@@ -195,6 +196,7 @@ AREAS = {
     "settings": (
         [
             "app/routes_settings.py",
+            "app/nightdim.py",
             "app/static/settings.js",
             "app/static/settings_sound.js",
             "app/templates/settings.html",

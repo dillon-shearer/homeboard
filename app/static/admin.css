@@ -634,3 +634,26 @@ button, input {
   width: 3em;
   text-align: right;
 }
+
+.volume-slider:disabled::-webkit-slider-runnable-track {
+  background: var(--w95-face);
+}
+
+.night-level {
+  width: 0;
+}
+
+@media (max-width: 480px) {
+  .settings .form .night-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.night-row.off {
+  color: var(--w95-shadow);
+}
+
+.settings .form .night-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}

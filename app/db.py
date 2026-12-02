@@ -33,6 +33,11 @@ SETTINGS_FIELDS = (
     "weather_location",
     "speaker_idle_minutes",
     "speaker_volume",
+    "night_dim",
+    "night_start",
+    "night_end",
+    "night_brightness",
+    "day_brightness",
 )
 FITS = ("contain", "cover")
 CHANNELS = ("photos", "screen")
@@ -48,6 +53,8 @@ POSITIONS = (
     "bottom-center",
     "bottom-right",
 )
+NIGHT_FIELDS = ("night_dim", "night_start", "night_end", "night_brightness", "day_brightness")
+CLOCK_TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 OVERLAY_SIZE_MIN = 2
 OVERLAY_SIZE_MAX = 12
 LIST_KINDS = ("checklist", "notes")
@@ -403,10 +410,22 @@ def update_settings(conn: sqlite3.Connection, **fields) -> sqlite3.Row:
     for k in ("clock_pos", "caption_pos", "date_pos", "cover_pos"):
         if k in fields and fields[k] not in POSITIONS:
             raise ValueError(f"{k} must be one of {', '.join(POSITIONS)}")
-    if "brightness" in fields:
-        v = fields["brightness"]
-        if isinstance(v, bool) or not isinstance(v, int) or not 10 <= v <= 100:
-            raise ValueError("brightness must be an integer from 10 to 100")
+    for k in ("brightness", "night_brightness", "day_brightness"):
+        if k in fields:
+            v = fields[k]
+            if isinstance(v, bool) or not isinstance(v, int) or not 10 <= v <= 100:
+                raise ValueError(f"{k} must be an integer from 10 to 100")
+    for k in ("night_start", "night_end"):
+        if k in fields and not (isinstance(fields[k], str) and CLOCK_TIME.fullmatch(fields[k])):
+            raise ValueError(f"{k} must be a time as HH:MM")
+    if "night_start" in fields or "night_end" in fields:
+        current = get_settings(conn)
+        start = fields.get("night_start", current["night_start"])
+        end = fields.get("night_end", current["night_end"])
+        if start == end:
+            raise ValueError("night_start and night_end must differ")
+    if any(k in fields for k in NIGHT_FIELDS):
+        fields["night_dim_last"] = None
     if "speaker_idle_minutes" in fields:
         v = fields["speaker_idle_minutes"]
         if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 120:
@@ -432,6 +451,7 @@ def update_settings(conn: sqlite3.Connection, **fields) -> sqlite3.Row:
         "date_show",
         "cover_on_top",
         "cover_show",
+        "night_dim",
     ):
         if k in fields:
             fields[k] = int(fields[k])
@@ -440,6 +460,11 @@ def update_settings(conn: sqlite3.Connection, **fields) -> sqlite3.Row:
     with conn:
         conn.execute(f"UPDATE settings SET {sets} WHERE id = 1", tuple(fields.values()))
     return get_settings(conn)
+
+
+def set_night_dim_last(conn: sqlite3.Connection, stamp: str) -> None:
+    with conn:
+        conn.execute("UPDATE settings SET night_dim_last = ? WHERE id = 1", (stamp,))
 
 
 def set_weather_place(conn: sqlite3.Connection, location: str, lat, lon, name) -> bool:
