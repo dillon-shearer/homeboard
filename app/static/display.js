@@ -32,6 +32,7 @@
   const SWIPE_PX = 80;
   const FLING_PX = 30;
   const FLING_V = 0.5;
+  const SHADE = 0.6;
   const TAP_PX = 10;
   const BRIGHTNESS_MIN = 10;
   const BRIGHTNESS_MAX = 100;
@@ -195,6 +196,11 @@
   function panelOffset(dy, height, open) {
     const d = Math.max(-height, Math.min(height, dy || 0));
     return open ? Math.min(0, d) : Math.max(-height, -height + d);
+  }
+
+  function shadeOpacity(px, height) {
+    if (!(height > 0)) return 0;
+    return Math.round(SHADE * Math.max(0, Math.min(1, 1 + px / height)) * 1000) / 1000;
   }
 
   function nowRow(now) {
@@ -391,6 +397,7 @@
   const splashEl = document.getElementById("splash");
   const dimEl = document.getElementById("dim");
   const panelEl = document.getElementById("control-panel");
+  const shadeEl = document.getElementById("cp-shade");
   const screensEl = document.getElementById("cp-screens");
   const speakerEl = document.getElementById("cp-speaker");
   const speakerStateEl = document.getElementById("cp-speaker-state");
@@ -966,14 +973,17 @@
 
   function movePanel(px) {
     panelEl.style.transform = "translateY(" + px + "px)";
+    if (shadeEl) shadeEl.style.opacity = String(shadeOpacity(px, viewHeight()));
   }
 
   function slidePanel(px, done) {
     panelSliding = true;
     panelEl.classList.add("slide");
+    if (shadeEl) shadeEl.classList.add("slide");
     movePanel(px);
     setTimeout(function () {
       panelEl.classList.remove("slide");
+      if (shadeEl) shadeEl.classList.remove("slide");
       panelSliding = false;
       if (done) done();
     }, SLIDE_MS);
@@ -988,6 +998,7 @@
     renderNow(nowData);
     movePanel(-viewHeight());
     panelEl.hidden = false;
+    if (shadeEl) shadeEl.hidden = false;
     loadNow();
   }
 
@@ -1008,6 +1019,7 @@
     slidePanel(-viewHeight(), function () {
       if (panelOpen) return;
       panelEl.hidden = true;
+      if (shadeEl) shadeEl.hidden = true;
       clearTimeout(nowTimer);
       nowTimer = null;
     });
@@ -1328,6 +1340,10 @@
     document.getElementById("cp-close").addEventListener("click", function () {
       markActivity();
       closePanel();
+    });
+    if (shadeEl) shadeEl.addEventListener("click", function () {
+      markActivity();
+      if (panelOpen) closePanel();
     });
     speakerEl.addEventListener("click", toggleSpeaker);
     sliderEl.addEventListener("input", onSliderInput);

@@ -118,8 +118,22 @@ def test_control_panel_screens_speaker_and_brightness(chrome, server, helper):
     time.sleep(0.4)
     sideways_hidden = chrome.eval(HIDDEN)
 
-    _swipe(chrome, 500, DOWN)
+    _touch(chrome, "touchStart", [{"x": 500, "y": 80}])
+    for y in range(120, 400, 40):
+        _touch(chrome, "touchMove", [{"x": 500, "y": y}])
+        time.sleep(0.02)
+    half_shade = float(chrome.eval("getComputedStyle(document.getElementById('cp-shade')).opacity"))
+    _touch(chrome, "touchEnd", [])
     chrome.wait(OPEN)
+    chrome.wait("getComputedStyle(document.getElementById('cp-shade')).opacity === '0.6'")
+    shade = chrome.eval(
+        "(() => { const s = document.getElementById('cp-shade'), r = s.getBoundingClientRect(),"
+        " p = document.getElementById('control-panel').getBoundingClientRect();"
+        " return {hidden: s.hidden, opacity: getComputedStyle(s).opacity,"
+        " box: [r.left, r.top, r.right, r.bottom], top: p.top, left: p.left,"
+        " right: innerWidth - p.right, bottom: innerHeight - p.bottom,"
+        " vw: innerWidth, vh: innerHeight}; })()"
+    )
     labels = chrome.eval(
         "[...document.querySelectorAll('#cp-screens .cp-icon')].map(b => b.textContent)"
     )
@@ -157,6 +171,11 @@ def test_control_panel_screens_speaker_and_brightness(chrome, server, helper):
     errors = chrome.eval("window.__errors")
 
     assert sideways_hidden is True
+    assert 0.2 <= half_shade <= 0.4
+    assert shade["hidden"] is False and shade["opacity"] == "0.6"
+    assert shade["box"] == [0, 0, shade["vw"], shade["vh"]]
+    assert shade["top"] >= 0.05 * shade["vh"] - 0.5 and shade["bottom"] >= 0.05 * shade["vh"] - 0.5
+    assert shade["left"] >= 0.04 * shade["vw"] - 0.5 and shade["right"] >= 0.04 * shade["vw"] - 0.5
     assert title == "Control Panel"
     assert labels == ["Photos"] + names
     assert "Kitchen" in names
@@ -198,6 +217,22 @@ def test_control_panel_restart_and_idle_close(chrome, server, helper):
 
     _swipe(chrome, 500, DOWN)
     chrome.wait(OPEN)
+    gap = {"x": 15, "y": 300}
+    _touch(chrome, "touchStart", [gap])
+    _touch(chrome, "touchEnd", [])
+    chrome.wait(HIDDEN)
+    shade_hidden = chrome.eval("document.getElementById('cp-shade').hidden")
+    chrome.eval(
+        "window.__under = null; document.addEventListener('touchstart',"
+        " e => { window.__under = e.target.id || e.target.tagName; }, {once: true})"
+    )
+    _touch(chrome, "touchStart", [gap])
+    _touch(chrome, "touchEnd", [])
+    chrome.wait("window.__under !== null")
+    under = chrome.eval("window.__under")
+
+    _swipe(chrome, 500, DOWN)
+    chrome.wait(OPEN)
     chrome.eval("document.getElementById('cp-restart').click()")
     chrome.eval(
         "document.getElementById('cp-restart-yes').click();"
@@ -213,6 +248,8 @@ def test_control_panel_restart_and_idle_close(chrome, server, helper):
     assert text == "Restart the board? It takes about a minute."
     assert buttons == ["Restart", "Cancel"]
     assert cancelled is True
+    assert shade_hidden is True
+    assert under != "cp-shade"
     assert ("POST", "/reboot") not in after_cancel
     assert len(reboots) == 1 and reboots[0]["method"] == "POST"
     assert helper.calls.count(("POST", "/reboot")) == 1
