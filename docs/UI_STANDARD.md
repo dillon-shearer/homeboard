@@ -56,7 +56,7 @@ Where it shows today: app/static/tv.css (one-line names with text-overflow: elli
 ### L5
 Photo screen: things in the same row never overlap. Caption wraps to 3 lines, shrinks to a floor, then "...".
 
-Where it shows today: not built yet (app/static/display.css #caption clamps to 2 lines today).
+Where it shows today: app/static/display.js fitCaption (row free width minus 3vw, 3 lines, shrink to 60% or 3vh, then "..."), checked by tests/test_photo_focus.py at 1024x600 and 1920x1080.
 
 ## Touch and controls
 
