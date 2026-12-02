@@ -1,0 +1,157 @@
+# UI standard
+
+The baseline every UI change follows. Rules approved by the operator on 2026-12-02. "Phone" is the admin site under /admin. "Board" is the kiosk at / (the slideshow, the TV channel and the Control Panel).
+
+If a UI choice is not covered here, stop and ask the operator, then add the answer to this file in the same ticket (P1).
+
+## Structure
+
+### S1
+Phone depth: everything is at most 2 taps from Start. Start > page > one window. A window never opens another window; a yes/no confirm is the only exception.
+
+Where it shows today: app/templates/lists.html (Start > Lists > item window, with the delete confirm as the only window on top).
+
+### S2
+Board depth: Control Panel > Settings dialog is the deepest. Same confirm exception. Tabs inside a dialog are not a new level.
+
+Where it shows today: app/templates/display.html (#control-panel > Settings... opens #cp-kiosk; Restart board opens the #cp-confirm yes/no).
+
+### S3
+A new feature goes into an existing page or group first. A new Start icon, a new page or a new widget kind needs the operator's OK.
+
+Where it shows today: app/templates/start.html (the fixed Start icons: Photos, Calendar, Lists, Settings, Sound).
+
+### S4
+Settings live only on the phone Settings page and the board Settings dialog. Photos, Lists, Calendar and Sound pages hold content, not settings.
+
+Where it shows today: app/templates/settings.html (phone) and #cp-kiosk in app/templates/display.html (board). Spotify sign-in, speaker and playlists sit in the Settings Sound group (app/static/settings_sound.js), not on /admin/sound.
+
+### S5
+No typing on the board. Anything that needs a keyboard is phone only.
+
+Where it shows today: app/templates/display.html (the Control Panel and its Settings dialog use only sliders, radio buttons, checkboxes and buttons; no text inputs).
+
+## Length and overflow
+
+### L1
+Any picker or settings list of unknown length shows 5 rows, then a "Show all (N)" button that opens it in place, and "Show fewer" to close. Ticked rows sort first so they are always in view. A native select is exempt.
+
+Where it shows today: not built yet.
+
+### L2
+Exempt from L1: content itself (photo grid, list items, calendar events).
+
+Where it shows today: app/templates/admin.html (the photo grid shows every photo).
+
+### L3
+On the board nothing is cut off without a way to reach it: it scrolls under the finger.
+
+Where it shows today: app/static/tv.css (.tv-card ul.sp-pls, the Spotify playlist list, scrolls with overflow-y: auto and touch-action: pan-y).
+
+### L4
+Text never spills out of its box: names are one line ending in "...", titles wrap to 2 lines at most.
+
+Where it shows today: app/static/tv.css (one-line names with text-overflow: ellipsis; .sp-track title clamped to 2 lines).
+
+### L5
+Photo screen: things in the same row never overlap. Caption wraps to 3 lines, shrinks to a floor, then "...".
+
+Where it shows today: not built yet (app/static/display.css #caption clamps to 2 lines today).
+
+## Touch and controls
+
+### T1
+Tap targets: 44px minimum on the phone, 48px on the board.
+
+Where it shows today: app/static/win95.css (44px phone minimum) and app/static/display.css (48px Control Panel controls).
+
+### T2
+Board text floor: 18px (3vh at 600px tall). Checked at 1024x600.
+
+Where it shows today: app/static/tv.css (3vh floors), checked by tests/test_tv_touchscreen.py at 1024x600.
+
+### T3
+Every tap shows its result at once; the server confirms after. On failure the control goes back and a message shows.
+
+Where it shows today: app/static/player.js (Player.volumeChain shows the new volume at once, then PUTs it).
+
+### T4
+One control per job: on/off = checkbox, pick one = radio buttons, small number = "- value +" stepper with hold to repeat, 0-100 range = slider with - and + beside it.
+
+Where it shows today: #cp-kiosk in app/templates/display.html (checkboxes and radio buttons) and the /admin/sound volume slider with - and + (app/static/sound.js). Hold to repeat on steppers: not built yet.
+
+### T5
+The same control looks and acts the same everywhere. Shared behaviour lives in one shared file (like app/static/player.js), never copied per page.
+
+Where it shows today: app/static/player.js (volume used by the TV widget, the Control Panel and /admin/sound).
+
+## Saving and feedback
+
+### F1
+Settings save as you change them, no Save button. Windows that edit one item (a photo, an event, a list item) use Save and Cancel.
+
+Where it shows today: app/static/settings.js (each change saves at once) and app/templates/lists.html (item window with Save and Cancel).
+
+### F2
+Errors are one plain sentence: "Could not <do it>. Try again." Never a code or a raw server message.
+
+Where it shows today: app/static/settings.js ("Could not restart the board. Try again.").
+
+### F3
+Anything that deletes or restarts asks first, in a Windows 95 warning dialog, with the button named for the action.
+
+Where it shows today: app/templates/lists.html (delete dialog with the warning icon and a Delete button).
+
+### F4
+Loading says "Loading...". Empty says what to do next.
+
+Where it shows today: app/templates/settings.html (#playlists-note "Loading...").
+
+### F5
+Pages update live with no reload, and never redraw under an open window.
+
+Where it shows today: app/static/lists.js (live updates, held back while an item, name or delete window is open).
+
+## Look and wording
+
+### K1
+Windows 95 only, from app/static/win95.css: no new colours, rounded corners, dark mode or emoji. The photo screen stays a bare photo.
+
+Where it shows today: app/static/win95.css, used by every phone page; app/templates/display.html stays a bare photo.
+
+### K2
+Plain words, sentence case, ASCII only ("Speaker", not "Bluetooth sink").
+
+Where it shows today: app/templates/settings.html (the "Speaker" group).
+
+### K3
+Phone pages fit 320px wide with no sideways scroll. Board screens fit 1024x600 with no overflow.
+
+Where it shows today: tests/test_tv_touchscreen.py (board at 1024x600). Phone at 320px: not built yet as a check.
+
+## Process
+
+### P1
+If a UI choice is not covered by a rule, the agent stops and asks the operator, and the answer is added to the standard in the same ticket.
+
+Where it shows today: CLAUDE.md and .kanban95/preferences.md point agents here.
+
+### P2
+A ticket that changes UI names the rule ids it touched in its summary note.
+
+Where it shows today: not built yet.
+
+## Decisions log
+
+### 2026-12-02
+- Volume: slider 0-100 with - and + of 2 on the board and the phone (replaces steps of 5).
+- Date on the photo screen reads "Dec 2, 2026".
+- Control Panel: the screen behind goes 60% dark and the panel sits inside a wider gap.
+- Night dim: on by default, 10:00 PM to 40%, 8:00 AM to 100%, editable on the phone, on/off on the board.
+- Photo collections: a photo can be in several; uploads go to the collection that is open.
+- Earlier decisions still in force (project brain rows):
+  - #10 Every screen except the slideshow is styled Windows 95 from app/static/win95.css; the kiosk page at / stays a plain photo apart from its Control Panel
+  - #25 TV screens are a 2x2 grid of five widget kinds that change content by size; each widget stores its col and row
+  - #31 The kiosk screen is an HMTECH 10.1 inch 1024x600 HDMI capacitive touchscreen; size TV page text for 600px tall and test at 1024x600
+  - #39 Kiosk Control Panel (swipe down on any channel) owns all touches while open and pauses the slideshow through a guard in schedule()
+  - #40 Volume: soundbar remote fixed, Pi level pinned at 100%, Spotify rockers are the only control

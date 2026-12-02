@@ -14,6 +14,7 @@ This is phase 1 (MVP) of a larger Skylight style board. Later phases add weather
 - Headless and recoverable: systemd services, Chromium kiosk under cage, power loss must come back to a working slideshow.
 - Display page must not assume 1080p; a 10 inch touch panel comes later.
 - Photos and personal data never go in the repo.
+- UI changes follow docs/UI_STANDARD.md. If a choice is not covered there, stop and ask the operator, then add the answer to that file in the same ticket.
 - Dev happens on the desktop (`http://localhost:8000`). The Pi is the deploy target, and agents deploy to it themselves (see below). NFC taps and checks that need a hand on a phone are the operator's; agents write the check and ask.
 
 ## How the operator works
