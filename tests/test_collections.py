@@ -150,3 +150,17 @@ def test_empty_active_collection_renders_empty_screen(client):
     _active(client, a, True)
     _active(client, initial, False)
     assert 'id="empty"' in client.get("/").text
+
+
+def test_every_collection_write_publishes_photos_changed(client):
+    (photo,) = _upload(client, 1)
+    writes = [
+        lambda: client.post("/api/collections", json={"name": "A"}),
+        lambda: client.patch("/api/collections/2", json={"name": "B"}),
+        lambda: client.put("/api/collections/2/photos", json={"add": [photo]}),
+        lambda: client.delete("/api/collections/2"),
+    ]
+    for write in writes:
+        events.last_event = None
+        assert write().is_success
+        assert events.last_event == "photos_changed"
