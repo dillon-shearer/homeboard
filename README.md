@@ -17,8 +17,10 @@ python -m pip install -r requirements-dev.txt
 Run the tests:
 
 ```
-python -m pytest -q -n auto
+python -m pytest -q -n 4
 ```
+
+Never use `-n auto`: it starts one worker and one Chrome per core and locks up the PC. The board's `test` step uses 4 workers and runs nothing when a ticket changes no file under `app/`, `deploy/`, `tests/` or `requirements*.txt`.
 
 Test scratch files (pytest folders, Chrome profiles) always go to the local temp folder, `%LOCALAPPDATA%\Temp\homeboard-tests` on Windows and `/tmp/homeboard-tests` elsewhere, whatever TEMP, TMP and TMPDIR say. `tests/conftest.py` sets this.
 
