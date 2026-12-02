@@ -9,36 +9,42 @@
     return out;
   }
 
-  function paint(ul) {
+  function sortTicked(ul) {
+    var ticked = ul.showAll.ticked;
+    if (!ticked) return 0;
+    var items = rows(ul);
+    var first = items.filter(function (li) { return ticked(li); });
+    var rest = items.filter(function (li) { return !ticked(li); });
+    first.concat(rest).forEach(function (li) { ul.appendChild(li); });
+    return first.length;
+  }
+
+  function paint(ul, tickedCount) {
     var s = ul.showAll;
     var items = rows(ul);
-    for (var i = 0; i < items.length; i++) items[i].hidden = !s.open && i >= s.limit;
-    s.button.hidden = items.length <= s.limit;
+    var keep = Math.max(s.limit, tickedCount);
+    for (var i = 0; i < items.length; i++) items[i].hidden = !s.open && i >= keep;
+    s.button.hidden = items.length <= keep;
     s.button.textContent = s.open ? "Show fewer" : "Show all (" + items.length + ")";
     s.button.setAttribute("aria-expanded", s.open ? "true" : "false");
   }
 
   function apply(ul, opts) {
     opts = opts || {};
-    if (opts.ticked) {
-      var items = rows(ul);
-      var first = items.filter(function (li) { return opts.ticked(li); });
-      var rest = items.filter(function (li) { return !opts.ticked(li); });
-      first.concat(rest).forEach(function (li) { ul.appendChild(li); });
-    }
     if (!ul.showAll) {
       var b = document.createElement("button");
       b.type = "button";
       b.className = "w95-btn show-all";
       ul.parentNode.insertBefore(b, ul.nextSibling);
-      ul.showAll = { open: false, button: b, limit: LIMIT };
+      ul.showAll = { open: false, button: b, limit: LIMIT, ticked: null };
       b.addEventListener("click", function () {
         ul.showAll.open = !ul.showAll.open;
-        paint(ul);
+        paint(ul, sortTicked(ul));
       });
     }
     ul.showAll.limit = opts.limit || LIMIT;
-    paint(ul);
+    ul.showAll.ticked = opts.ticked || null;
+    paint(ul, sortTicked(ul));
   }
 
   var ShowAll = { LIMIT: LIMIT, apply: apply };

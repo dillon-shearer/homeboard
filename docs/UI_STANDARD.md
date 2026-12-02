@@ -34,7 +34,7 @@ Where it shows today: app/templates/display.html (the Control Panel and its Sett
 ## Length and overflow
 
 ### L1
-Any picker or settings list of unknown length shows 5 rows, then a "Show all (N)" button that opens it in place, and "Show fewer" to close. Ticked rows sort first so they are always in view. A native select is exempt.
+Any picker or settings list of unknown length shows 5 rows, then a "Show all (N)" button that opens it in place, and "Show fewer" to close. Ticked rows sort first, and every ticked row shows even past 5, so they are always in view. A native select is exempt.
 
 Where it shows today: app/static/showall.js (ShowAll.apply, shared by both pages that use it). Every phone list built from an array of unknown length:
 

@@ -81,3 +81,34 @@ console.log(JSON.stringify(r));
     assert out["short"]["rows"] == ["r1", "r2", "r3", "r4", "r5"]
     assert out["short"]["hidden"] is True
     assert out["buttons"] == 2
+
+
+@needs_node
+def test_row_ticked_while_open_moves_up_and_stays_visible_after_show_fewer():
+    out = _node("""
+const r = {};
+fill(12, [7]);
+button().click();
+ul.children.filter(function (li) { return li.id === "r12"; })[0].ticked = true;
+button().click();
+r.closed = state();
+console.log(JSON.stringify(r));
+""")
+    assert out["closed"]["rows"] == ["r7", "r12", "r1", "r2", "r3"]
+    assert out["closed"]["text"] == "Show all (12)"
+
+
+@needs_node
+def test_more_than_five_ticked_all_show_while_closed():
+    out = _node("""
+const r = {};
+fill(12, [2, 4, 6, 8, 10, 12, 11]);
+r.closed = state();
+fill(7, [1, 2, 3, 4, 5, 6, 7]);
+r.allTicked = state();
+console.log(JSON.stringify(r));
+""")
+    assert out["closed"]["rows"] == ["r2", "r4", "r6", "r8", "r10", "r11", "r12"]
+    assert out["closed"]["hidden"] is False
+    assert out["allTicked"]["rows"] == ["r1", "r2", "r3", "r4", "r5", "r6", "r7"]
+    assert out["allTicked"]["hidden"] is True

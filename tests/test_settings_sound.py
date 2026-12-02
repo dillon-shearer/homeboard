@@ -147,7 +147,7 @@ def test_long_playlist_list_shows_five_ticked_first_and_saves_every_tick(
     assert len(opened) == 12 and open_label == "Show fewer"
     assert [p["id"] for p in sent[0]["body"]] == ["q4", "q9", "q1"]
     assert [p["id"] for p in sent[1]["body"]] == ["q4", "q9", "q1", "q12"]
-    assert again == "q4,q9,q1,q2,q3"
+    assert again == "q4,q9,q1,q12,q2"
     assert chrome.eval("window.__errors") == []
 
 
