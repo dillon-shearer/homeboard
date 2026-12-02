@@ -122,7 +122,7 @@
   }
 
   function formatDate(d) {
-    return d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   }
 
   function buildStops(screens) {
@@ -441,6 +441,7 @@
     back: layerB,
   };
   let captionTimer = null;
+  let captionText = "";
   let lastActivity = Date.now();
   let touchStart = null;
   let lastMove = null;
@@ -576,16 +577,83 @@
       const later = layout.order.slice(i + 1).filter(function (n) { return cells[n] === cells[name]; });
       return !later.length || nodes[name].nextElementSibling === nodes[later[0]];
     });
-    if (placed) return;
-    layout.order.forEach(function (name) {
-      cells[name].appendChild(nodes[name]);
+    if (!placed) {
+      layout.order.forEach(function (name) {
+        cells[name].appendChild(nodes[name]);
+      });
+    }
+    fitCaption();
+  }
+
+  function captionRoom(vw, gap) {
+    const cell = captionEl.parentNode;
+    const area = overlayEl.getBoundingClientRect();
+    const row = cell.id.split("-")[1];
+    const col = cell.id.split("-")[2];
+    const mid = area.left + area.width / 2;
+    let room = Math.min(0.9 * vw, area.width);
+    [clockEl, dateEl, coverEl].forEach(function (el) {
+      if (el.hidden || !el.parentNode || el.parentNode === cell || el.parentNode.id.split("-")[1] !== row) return;
+      const b = el.getBoundingClientRect();
+      if (!b.width) return;
+      if (col === "left") room = Math.min(room, b.left - gap - area.left);
+      else if (col === "right") room = Math.min(room, area.right - b.right - gap);
+      else {
+        const half = b.left >= mid ? b.left - mid : b.right <= mid ? mid - b.right : 0;
+        room = Math.min(room, 2 * (half - gap));
+      }
     });
+    return Math.max(0, room);
+  }
+
+  function captionClear(vw, vh) {
+    const b = captionEl.getBoundingClientRect();
+    if (b.left < -0.5 || b.top < -0.5 || b.right > vw + 0.5 || b.bottom > vh + 0.5) return false;
+    if (captionEl.scrollHeight > captionEl.clientHeight + 1) return false;
+    return [clockEl, dateEl, coverEl].every(function (el) {
+      if (el.hidden) return true;
+      const o = el.getBoundingClientRect();
+      return !o.width || o.right <= b.left || o.left >= b.right || o.bottom <= b.top || o.top >= b.bottom;
+    });
+  }
+
+  function fitCaption() {
+    const vw = viewWidth();
+    const vh = viewHeight();
+    captionEl.textContent = captionText;
+    captionEl.style.fontSize = "";
+    captionEl.style.maxWidth = "";
+    if (!captionText || !vw || !vh || !captionEl.parentNode) return;
+    const set = state.settings.caption_size * vh / 100;
+    const floor = Math.min(set, Math.max(set * 0.6, vh * 0.03));
+    captionEl.style.maxWidth = captionRoom(vw, vw * 0.03) + "px";
+    for (let size = set; ; size = Math.max(floor, size - set * 0.1)) {
+      captionEl.style.fontSize = size + "px";
+      if (captionClear(vw, vh)) return;
+      if (size <= floor) break;
+    }
+    let lo = 0;
+    let hi = captionText.length;
+    while (lo < hi) {
+      const n = Math.ceil((lo + hi) / 2);
+      captionEl.textContent = captionText.slice(0, n).trimEnd() + "...";
+      if (captionClear(vw, vh)) lo = n;
+      else hi = n - 1;
+    }
+    captionEl.textContent = captionText.slice(0, lo).trimEnd() + "...";
+  }
+
+  function setCaption(text) {
+    captionText = text;
+    fitCaption();
   }
 
   function showCover() {
     const on = state.settings.cover_show && coverVisible(state.now, state.screens);
     if (on && coverEl.getAttribute("src") !== state.now.cover) coverEl.src = state.now.cover;
+    const was = coverEl.hidden;
     coverEl.hidden = !on;
+    if (was !== coverEl.hidden) fitCaption();
   }
 
   function pollCover() {
@@ -1450,17 +1518,17 @@
   function showCaption(photo) {
     const text = state.settings.captions && photo.caption ? photo.caption : "";
     const shown = captionEl.classList.contains("show");
-    if (shown && !captionTimer && captionEl.textContent === text) return;
+    if (shown && !captionTimer && captionText === text) return;
     hideCaption();
     if (!text) return;
     if (!shown) {
-      captionEl.textContent = text;
+      setCaption(text);
       captionEl.classList.add("show");
       return;
     }
     captionTimer = setTimeout(function () {
       captionTimer = null;
-      captionEl.textContent = text;
+      setCaption(text);
       captionEl.classList.add("show");
     }, CAPTION_FADE_MS);
   }
@@ -1603,12 +1671,14 @@
     const now = new Date();
     clockEl.textContent = formatClock(now);
     dateEl.textContent = formatDate(now);
+    fitCaption();
     setTimeout(updateClock, 60000 - now.getSeconds() * 1000 - now.getMilliseconds() + 20);
   }
 
   function start() {
     applyDom();
     updateClock();
+    if (root.addEventListener) root.addEventListener("resize", fitCaption);
     document.addEventListener("touchstart", onTouchStart, { passive: true });
     document.addEventListener("touchmove", onTouchMove, { passive: true });
     document.addEventListener("touchend", onTouchEnd, { passive: true });

@@ -340,3 +340,99 @@ def test_photo_dialog_returns_focus_and_holds_grid(chrome, server):
     chrome.eval(_escape())
     chrome.wait(f"!{tile}.marked")
     assert chrome.eval(f"{ACTIVE} === {tile}.querySelector('.tile-open')")
+
+
+FIT = """(() => {
+  const cap = document.getElementById('caption');
+  if (!cap.textContent || !cap.parentNode) return null;
+  const box = (id) => {
+    const el = document.getElementById(id);
+    const b = el.getBoundingClientRect();
+    return {top: b.top, bottom: b.bottom, left: b.left, right: b.right, hidden: el.hidden};
+  };
+  const range = document.createRange();
+  range.selectNodeContents(cap);
+  const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+  const root = document.documentElement.style;
+  return JSON.stringify({
+    cell: cap.parentNode.id, clockCell: document.getElementById('clock').parentNode.id,
+    dateCell: document.getElementById('date').parentNode.id,
+    size: root.getPropertyValue('--caption-size'), text: cap.textContent,
+    font: parseFloat(getComputedStyle(cap).fontSize), lines: tops.size,
+    w: innerWidth, h: innerHeight,
+    caption: box('caption'), clock: box('clock'), date: box('date'), cover: box('cover'),
+  });
+})()"""
+
+FORCE_DATE = (
+    "(() => { document.getElementById('date').textContent = 'Sep 30, 2026';"
+    " window.dispatchEvent(new Event('resize')); return true; })()"
+)
+
+
+def _fit(chrome, ready):
+    out = None
+    for _ in range(200):
+        out = json.loads(chrome.eval(FIT) or "null")
+        if out and ready(out):
+            return out
+        time.sleep(0.05)
+    raise AssertionError(out)
+
+
+def _apart(a, b):
+    return a["right"] <= b["left"] or b["right"] <= a["left"] or a["bottom"] <= b["top"] or b["bottom"] <= a["top"]
+
+
+@needs_chrome
+def test_caption_never_runs_under_clock_date_or_cover(chrome, server):
+    long_text = ("Grandma and the kids at the lake house on the first warm day of summer " * 3)[:120]
+    with api_at(server) as c:
+        p = _upload(c)
+        c.patch(f"/api/photos/{p['id']}", json={"caption": long_text})
+        c.put("/api/settings", json={"captions": True})
+    spots = [f"{r}-{col}" for r in ("top", "middle", "bottom") for col in ("left", "center", "right")]
+    for w, h in ((1024, 600), (1920, 1080)):
+        chrome.size(w, h)
+        chrome.send("Page.navigate", {"url": f"{server}/"})
+        _fit(chrome, lambda o: o["w"] == w and o["text"])
+        chrome.eval(FORCE_DATE)
+        for size in (2, 5, 12):
+            for cap in spots:
+                for other in spots:
+                    if other.split("-")[0] != cap.split("-")[0]:
+                        continue
+                    want = {"caption_size": size, "caption_pos": cap, "clock_pos": other, "date_pos": other}
+                    api.put(f"{server}/api/settings", json=want)
+                    o = _fit(
+                        chrome,
+                        lambda o: o["cell"] == f"cell-{cap}"
+                        and o["clockCell"] == o["dateCell"] == f"cell-{other}"
+                        and o["size"] == f"{size}vh",
+                    )
+                    box = o["caption"]
+                    assert box["left"] >= 0 and box["top"] >= 0, (want, o)
+                    assert box["right"] <= w and box["bottom"] <= h, (want, o)
+                    for name in ("clock", "date", "cover"):
+                        if not o[name]["hidden"]:
+                            assert _apart(box, o[name]), (want, name, o)
+                    assert o["lines"] <= 3, (want, o)
+                    set_px = size * h / 100
+                    assert o["font"] >= min(set_px, max(0.6 * set_px, 0.03 * h)) - 0.5, (want, o)
+    api.put(
+        f"{server}/api/settings",
+        json={"caption_size": 5, "caption_pos": "bottom-left", "clock_pos": "bottom-right", "date_pos": "bottom-right"},
+    )
+    chrome.size(1024, 600)
+    api.patch(f"{server}/api/photos/{p['id']}", json={"caption": "Beach day with Nana"})
+    chrome.send("Page.navigate", {"url": f"{server}/"})
+    short = _fit(chrome, lambda o: o["text"] == "Beach day with Nana")
+    assert short["lines"] == 1 and abs(short["font"] - 30) < 0.5, short
+    api.put(
+        f"{server}/api/settings",
+        json={"caption_size": 12, "caption_pos": "bottom-center", "clock_pos": "bottom-left", "date_pos": "bottom-right"},
+    )
+    api.patch(f"{server}/api/photos/{p['id']}", json={"caption": long_text})
+    chrome.send("Page.navigate", {"url": f"{server}/"})
+    cut = _fit(chrome, lambda o: o["cell"] == "cell-bottom-center" and o["text"].endswith("..."))
+    assert cut["lines"] <= 3 and abs(cut["font"] - 0.6 * 72) < 0.5, cut
