@@ -24,8 +24,9 @@ def test_connect_pragmas(conn):
 
 
 def test_migrate_twice_is_idempotent(conn):
-    assert db.migrate(conn) == 20
-    assert conn.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == 20
+    latest = db._migration_files()[-1][0]
+    assert db.migrate(conn) == latest
+    assert conn.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == latest
     assert conn.execute("SELECT COUNT(*) FROM settings").fetchone()[0] == 1
 
 

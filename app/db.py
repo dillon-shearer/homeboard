@@ -53,6 +53,7 @@ OVERLAY_SIZE_MAX = 12
 LIST_KINDS = ("checklist", "notes")
 LIST_NAME_MAX = 60
 SCREEN_NAME_MAX = 60
+COLLECTION_NAME_MAX = 60
 WIDGET_KINDS = ("clock", "weather", "calendar", "lists", "spotify")
 WIDGET_SIZES = ((2, 2), (2, 1), (1, 2), (1, 1))
 ALLOWED_SIZES = {
@@ -133,11 +134,67 @@ def migrate(conn: sqlite3.Connection) -> int:
     return current
 
 
-def list_photos(conn: sqlite3.Connection, enabled_only=False) -> list[sqlite3.Row]:
-    sql = "SELECT * FROM photos"
+def list_photos(
+    conn: sqlite3.Connection, enabled_only=False, collection_id=None
+) -> list[sqlite3.Row]:
+    sql = "SELECT * FROM photos WHERE 1 = 1"
+    args = []
     if enabled_only:
-        sql += " WHERE enabled = 1"
-    return conn.execute(sql + " ORDER BY sort_order, id").fetchall()
+        sql += " AND enabled = 1"
+    if collection_id is not None:
+        sql += " AND id IN (SELECT photo_id FROM photo_collections WHERE collection_id = ?)"
+        args.append(collection_id)
+    return conn.execute(sql + " ORDER BY sort_order, id", args).fetchall()
+
+
+_POOL_WHERE = (
+    " WHERE p.enabled = 1 AND EXISTS (SELECT 1 FROM photo_collections pc"
+    " JOIN collections c ON c.id = pc.collection_id"
+    " WHERE pc.photo_id = p.id AND c.active = 1)"
+)
+
+
+def list_pool(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT p.* FROM photos p" + _POOL_WHERE + " ORDER BY p.sort_order, p.id"
+    ).fetchall()
+
+
+def photo_collection_ids(conn: sqlite3.Connection, photo_ids=None) -> dict[int, list[int]]:
+    sql = (
+        "SELECT pc.photo_id, pc.collection_id FROM photo_collections pc"
+        " JOIN collections c ON c.id = pc.collection_id"
+    )
+    args = []
+    if photo_ids is not None:
+        photo_ids = list(photo_ids)
+        if not photo_ids:
+            return {}
+        sql += f" WHERE pc.photo_id IN ({', '.join('?' * len(photo_ids))})"
+        args = photo_ids
+    out: dict[int, list[int]] = {}
+    for r in conn.execute(sql + " ORDER BY c.sort_order, c.id", args):
+        out.setdefault(r["photo_id"], []).append(r["collection_id"])
+    return out
+
+
+def unknown_photo_ids(conn: sqlite3.Connection, ids) -> list[int]:
+    known = {r[0] for r in conn.execute("SELECT id FROM photos")}
+    return [i for i in dict.fromkeys(ids) if i not in known]
+
+
+def unknown_collection_ids(conn: sqlite3.Connection, ids) -> list[int]:
+    known = {r[0] for r in conn.execute("SELECT id FROM collections")}
+    return [i for i in dict.fromkeys(ids) if i not in known]
+
+
+def set_photo_collections(conn: sqlite3.Connection, photo_id: int, collection_ids) -> None:
+    with conn:
+        conn.execute("DELETE FROM photo_collections WHERE photo_id = ?", (photo_id,))
+        conn.executemany(
+            "INSERT INTO photo_collections (photo_id, collection_id) VALUES (?, ?)",
+            [(photo_id, c) for c in dict.fromkeys(collection_ids)],
+        )
 
 
 def get_photo(conn: sqlite3.Connection, id: int) -> sqlite3.Row | None:
@@ -154,6 +211,7 @@ def insert_photo(
     uploaded_by: str | None = None,
     enabled: bool = True,
     source_sha256: str | None = None,
+    collection_ids=None,
 ) -> sqlite3.Row:
     with conn:
         cur = conn.execute(
@@ -173,6 +231,17 @@ def insert_photo(
                 source_sha256,
             ),
         )
+        if collection_ids is None:
+            conn.execute(
+                "INSERT INTO photo_collections (photo_id, collection_id)"
+                " SELECT ?, id FROM collections WHERE active = 1",
+                (cur.lastrowid,),
+            )
+        else:
+            conn.executemany(
+                "INSERT OR IGNORE INTO photo_collections (photo_id, collection_id) VALUES (?, ?)",
+                [(cur.lastrowid, c) for c in collection_ids],
+            )
     return get_photo(conn, cur.lastrowid)
 
 
@@ -222,6 +291,86 @@ def set_order(conn: sqlite3.Connection, ids) -> None:
     with conn:
         for n, pid in enumerate(ordered + rest, start=1):
             conn.execute("UPDATE photos SET sort_order = ? WHERE id = ?", (n * 10, pid))
+
+
+_COLLECTION_SELECT = (
+    "SELECT c.*, (SELECT COUNT(*) FROM photo_collections pc WHERE pc.collection_id = c.id)"
+    " AS count FROM collections c"
+)
+
+
+def list_collections(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    return conn.execute(_COLLECTION_SELECT + " ORDER BY c.sort_order, c.id").fetchall()
+
+
+def get_collection(conn: sqlite3.Connection, id: int) -> sqlite3.Row | None:
+    return conn.execute(_COLLECTION_SELECT + " WHERE c.id = ?", (id,)).fetchone()
+
+
+def _check_collection_name(conn: sqlite3.Connection, name, exclude_id=None) -> str:
+    name = _clean_text(name, COLLECTION_NAME_MAX, "name")
+    for r in conn.execute("SELECT id, name FROM collections"):
+        if r["id"] != exclude_id and r["name"].casefold() == name.casefold():
+            raise ValueError("a collection with that name already exists")
+    return name
+
+
+def create_collection(conn: sqlite3.Connection, name) -> sqlite3.Row:
+    with _write_lock(conn):
+        name = _check_collection_name(conn, name)
+        cur = conn.execute(
+            "INSERT INTO collections (name, active, sort_order, created_at)"
+            " VALUES (?, 0, (SELECT COALESCE(MAX(sort_order), 0) + 10 FROM collections), ?)",
+            (name, _now()),
+        )
+    return get_collection(conn, cur.lastrowid)
+
+
+def update_collection(
+    conn: sqlite3.Connection, id: int, name=_UNSET, active=_UNSET
+) -> sqlite3.Row | None:
+    with _write_lock(conn):
+        if conn.execute("SELECT 1 FROM collections WHERE id = ?", (id,)).fetchone() is None:
+            return None
+        fields = {}
+        if name is not _UNSET:
+            fields["name"] = _check_collection_name(conn, name, exclude_id=id)
+        if active is not _UNSET:
+            fields["active"] = int(bool(active))
+        if fields:
+            sets = ", ".join(f"{k} = ?" for k in fields)
+            conn.execute(f"UPDATE collections SET {sets} WHERE id = ?", (*fields.values(), id))
+    return get_collection(conn, id)
+
+
+class LastCollectionError(Exception):
+    pass
+
+
+def delete_collection(conn: sqlite3.Connection, id: int) -> sqlite3.Row | None:
+    with _write_lock(conn):
+        row = get_collection(conn, id)
+        if row is None:
+            return None
+        if conn.execute("SELECT COUNT(*) FROM collections").fetchone()[0] <= 1:
+            raise LastCollectionError("keep at least one collection")
+        conn.execute("DELETE FROM collections WHERE id = ?", (id,))
+    return row
+
+
+def change_collection_photos(
+    conn: sqlite3.Connection, id: int, add=(), remove=()
+) -> sqlite3.Row | None:
+    with conn:
+        conn.executemany(
+            "INSERT OR IGNORE INTO photo_collections (photo_id, collection_id) VALUES (?, ?)",
+            [(p, id) for p in dict.fromkeys(add)],
+        )
+        conn.executemany(
+            "DELETE FROM photo_collections WHERE photo_id = ? AND collection_id = ?",
+            [(p, id) for p in dict.fromkeys(remove)],
+        )
+    return get_collection(conn, id)
 
 
 def get_settings(conn: sqlite3.Connection) -> sqlite3.Row:
