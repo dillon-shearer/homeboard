@@ -23,7 +23,7 @@ def client(tmp_path):
         yield c
 
 
-def _fake(monkeypatch, linked=True, helper_status=200, reason="not linked"):
+def _fake(monkeypatch, linked=True, helper_status=200, reason="not linked", rows=PLAYLISTS):
     def now(data_dir):
         if not linked:
             raise spotify.NotLinked(reason)
@@ -32,7 +32,7 @@ def _fake(monkeypatch, linked=True, helper_status=200, reason="not linked"):
     def lists(data_dir):
         if not linked:
             raise spotify.NotLinked("not linked")
-        return PLAYLISTS
+        return rows
 
     def helper(method, path, timeout=5):
         if helper_status == 503:
@@ -107,6 +107,50 @@ def test_ticking_two_playlists_puts_them_in_page_order(chrome, server, monkeypat
     assert errors == []
 
 
+VISIBLE = (
+    "[...document.querySelectorAll('#playlists li')].filter(li => li.offsetParent !== null)"
+    ".map(li => li.querySelector('input').dataset.id).join(',')"
+)
+SHOW_ALL = "document.querySelector('#playlists + .show-all')"
+
+
+@needs_chrome
+def test_long_playlist_list_shows_five_ticked_first_and_saves_every_tick(
+    chrome, server, monkeypatch
+):
+    rows = [{"id": f"q{n}", "name": f"List {n}", "cover": None, "tracks": 1} for n in range(1, 13)]
+    _fake(monkeypatch, rows=rows)
+    _open(chrome, server)
+    _wait(chrome, "document.querySelectorAll('#playlists input').length === 12")
+    chrome.eval(
+        "(() => { const x = new XMLHttpRequest(); x.open('PUT', '/api/spotify/shown', false);"
+        " x.setRequestHeader('Content-Type', 'application/json');"
+        " x.send(JSON.stringify([{id: 'q4', name: 'List 4'}, {id: 'q9', name: 'List 9'}])); })()"
+    )
+    chrome.eval("window.__old = true")
+    chrome.send("Page.reload")
+    _wait(chrome, "!window.__old && document.querySelectorAll('#playlists input').length === 12")
+    closed = chrome.eval(VISIBLE)
+    label = chrome.eval(f"{SHOW_ALL}.textContent")
+    chrome.eval("document.querySelector('#playlists input[data-id=\"q1\"]').click()")
+    _wait(chrome, "window.__sent.length === 1 && window.__inflight === 0")
+    chrome.eval(f"{SHOW_ALL}.click()")
+    opened = chrome.eval(VISIBLE).split(",")
+    open_label = chrome.eval(f"{SHOW_ALL}.textContent")
+    chrome.eval("document.querySelector('#playlists input[data-id=\"q12\"]').click()")
+    _wait(chrome, "window.__sent.length === 2 && window.__inflight === 0")
+    chrome.eval(f"{SHOW_ALL}.click()")
+    again = chrome.eval(VISIBLE)
+    sent = _sent(chrome)
+    assert closed == "q4,q9,q1,q2,q3"
+    assert label == "Show all (12)"
+    assert len(opened) == 12 and open_label == "Show fewer"
+    assert [p["id"] for p in sent[0]["body"]] == ["q4", "q9", "q1"]
+    assert [p["id"] for p in sent[1]["body"]] == ["q4", "q9", "q1", "q12"]
+    assert again == "q4,q9,q1,q12,q2"
+    assert chrome.eval("window.__errors") == []
+
+
 @needs_chrome
 def test_idle_stepper_puts_setting_and_refuses_out_of_range(chrome, server, monkeypatch):
     _fake(monkeypatch)
@@ -168,7 +212,11 @@ def test_helper_down_shows_helper_not_running(chrome, server, monkeypatch):
     chrome.eval("document.getElementById('speaker-connect').click()")
     _wait(chrome, "window.__sent.length === 1 && window.__inflight === 0")
     _wait(chrome, "!document.getElementById('speaker-connect').disabled")
-    after = chrome.eval("document.getElementById('speaker-state').textContent")
+    after = _wait(
+        chrome,
+        "(t => t !== 'Connecting...' && t)"
+        "(document.getElementById('speaker-state').textContent)",
+    )
     errors = chrome.eval("window.__errors")
     assert speaker == "Helper not running"
     assert note == "Sign in to Spotify first"

@@ -444,6 +444,10 @@ a.w95-icon:active .w95-icon-label, a.w95-icon:hover .w95-icon-label {
   display: none;
 }
 
+.show-all {
+  margin-bottom: 8px;
+}
+
 .modal {
   position: fixed;
   inset: 0;
