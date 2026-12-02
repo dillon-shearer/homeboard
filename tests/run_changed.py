@@ -285,6 +285,7 @@ AREAS = {
         [
             "tests/test_db.py",
             "tests/test_healthz.py",
+            "tests/test_no_comments.py",
         ],
     ),
     "test selection": (
