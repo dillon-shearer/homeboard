@@ -143,3 +143,23 @@ def test_photo_patch_sends_only_changes_in_one_body():
     assert r["en"] == {"enabled": False}
     assert r["none"] == {}
     assert r["clear"] == {"caption": None}
+
+
+@needs_node
+def test_photo_in_no_collection_gets_badge():
+    r = _node(
+        f"""
+        console.log(JSON.stringify({{
+          none: view(A.buildTile({photo(collection_ids=[])})).badges,
+          some: view(A.buildTile({photo(collection_ids=[1])})).badges,
+        }}));
+        """
+    )
+    assert r["none"] == [{"cls": "badge badge-none", "text": "No collection", "svg": False}]
+    assert r["some"] == []
+
+
+@needs_node
+def test_reorder_in_a_collection_keeps_other_photos_in_place():
+    r = _node("console.log(JSON.stringify(A.mergeOrder([1, 2, 3, 4, 5], [4, 2, 9])))")
+    assert r == [1, 4, 3, 2, 5]

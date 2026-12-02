@@ -26,6 +26,8 @@ SHARED = [
 
 CHROME_CSS = ["app/static/win95.css", "app/static/admin.css"]
 
+EVERY_SOURCE_CHANGE = ["tests/test_no_comments.py"]
+
 AREAS = {
     "lists": (
         [
@@ -351,6 +353,7 @@ def select(paths, root=ROOT):
         if fnmatch(p, "tests/test_*.py"):
             changed_tests.add(p)
             continue
+        picked.update(EVERY_SOURCE_CHANGE)
         if _match(p, CHROME_CSS):
             picked.update(_css_readers(root))
             continue
@@ -365,7 +368,7 @@ def select(paths, root=ROOT):
 
 def unmapped(root=ROOT):
     sources = [s for s, _ in AREAS.values()]
-    tests = [t for _, t in AREAS.values()]
+    tests = [t for _, t in AREAS.values()] + [EVERY_SOURCE_CHANGE]
     missing = []
     for top in ("app", "deploy"):
         for p in sorted((root / top).rglob("*")):

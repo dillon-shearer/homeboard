@@ -44,6 +44,8 @@ Where it shows today: app/static/showall.js (ShowAll.apply, shared by both pages
 | Sound page playlist tiles (#board-playlists) | app/static/sound.js | Applied |
 | Photo grid | app/static/admin.js | Exempt, L2 content (has its own Show more paging) |
 | Upload progress rows (#upload-list) | app/static/admin.js | Exempt, L2 content (the files just picked) |
+| Photo collection tabs (#tabs) | app/static/admin.js | Exempt, L2 tab row |
+| Photo window collections (#photo-colls) | app/static/admin.js | Applied |
 | List tabs (#tabs) | app/static/lists.js | Exempt, L2 tab row |
 | List items (#items) | app/static/lists.js | Exempt, L2 content |
 | Calendar year (#year-select) | app/static/calendar.js | Exempt, native select |
