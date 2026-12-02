@@ -187,7 +187,7 @@
   function inScroller(el, styleOf) {
     for (; el && el.nodeType === 1; el = el.parentElement) {
       const oy = styleOf(el).overflowY;
-      if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight) return true;
+      if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight && el.scrollTop > 0) return true;
     }
     return false;
   }
@@ -1246,9 +1246,10 @@
 
   function loadKiosk(retry) {
     clearTimeout(kioskRetry);
+    const seq = kioskPending ? -1 : kioskSeq;
     return fetchJson("/api/settings").then(function (data) {
       if (retry) kioskErrorEl.hidden = true;
-      if (!kioskPending) renderKiosk(data);
+      if (!kioskPending && seq === kioskSeq) renderKiosk(data);
     }, function () {
       if (kioskEl.hidden) return;
       kioskErrorEl.textContent = "Could not load the settings. Trying again.";
@@ -1384,10 +1385,11 @@
   }
 
   function loadSettings() {
+    const seq = kioskPending ? -1 : kioskSeq;
     return fetchJson("/api/settings").then(function (data) {
       state.needSettings = false;
       setSettings(data);
-      if (kioskEl && !kioskPending) renderKiosk(data);
+      if (kioskEl && !kioskPending && seq === kioskSeq) renderKiosk(data);
     }, function () {
       state.needSettings = true;
     });

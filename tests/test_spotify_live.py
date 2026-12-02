@@ -50,7 +50,7 @@ def test_tv_polls_every_15_seconds_without_events(chrome, server, fake):  # noqa
     _show_screen(server, ids[(2, 1)])
     chrome.send("Page.navigate", {"url": f"{server}/tv"})
     _sp_card(chrome, "Music 2x1", lambda o: o["track"] == "Here Comes the Sun")
-    chrome.wait("__test.waiting(15000) > 0 && window.__inflight === 0")
+    chrome.wait("__test.heard('hello') > 0 && __test.waiting(15000) > 0 && window.__inflight === 0")
     assert chrome.eval("__test.waiting(3000) + __test.waiting(5000)") == 0
     first = len(fake.sent("GET", "/api/spotify/now"))
     chrome.eval("__test.tick(1000)")

@@ -14,6 +14,7 @@ from fastapi.templating import Jinja2Templates
 from app import db, settings
 from app.auth import TunnelGate
 from app.routes_calendar import router as calendar_router
+from app.routes_collections import router as collections_router
 from app.routes_lists import router as lists_router
 from app.routes_photos import UploadGate
 from app.routes_photos import router as photos_router
@@ -84,6 +85,7 @@ def create_app(data_dir=None) -> FastAPI:
     app.add_middleware(UploadGate)
     app.add_middleware(TunnelGate)
     app.include_router(photos_router)
+    app.include_router(collections_router)
     app.include_router(settings_router)
     app.include_router(lists_router)
     app.include_router(calendar_router)
@@ -111,7 +113,7 @@ def create_app(data_dir=None) -> FastAPI:
     def index(request: Request):
         conn = db.connect(app.state.db_path)
         try:
-            empty = not db.list_photos(conn, enabled_only=True)
+            empty = not db.list_pool(conn)
         finally:
             conn.close()
         context = {"empty": empty}

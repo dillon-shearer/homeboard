@@ -41,7 +41,9 @@ MEASURE = """JSON.stringify((() => {
     more: shown('.more').map(n => n.textContent),
     tabs: shown('.tv-tab').map(t => { const r = t.getBoundingClientRect(); return {h: r.height, w: r.width}; }),
     clipped: cards.filter(c => c.scrollHeight > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1).map(name),
-    lists: shown('.tv-card ul').filter(u => u.scrollHeight > u.clientHeight + 1).map(name),
+    lists: shown('.tv-card ul').filter(u => getComputedStyle(u).overflowY !== 'auto' &&
+      u.scrollHeight > u.clientHeight + 1).map(name),
+    listMore: shown('.tv-lists-body .more').length,
   };
 })())"""
 
@@ -163,7 +165,7 @@ def test_tv_is_readable_and_tappable_at_1024x600(server, tmp_path):  # noqa: F81
     assert cal["num"] and cal["chips"] and cal["day"]
     assert notes["tabs"] and notes["li"]
     assert seen["Wide lists"]["condensed"]
-    assert any("more" in m for m in seen["Wide lists"]["more"])
+    assert all(out["listMore"] == 0 for out in seen.values())
     assert any(m.startswith("+") for m in cal["more"])
     assert any("more" in m for m in brief["more"] + notes["more"])
     for name in ("Big weather", "Wide weather", "Tall weather"):

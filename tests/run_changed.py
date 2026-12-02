@@ -79,6 +79,7 @@ AREAS = {
     "photos and uploads": (
         [
             "app/routes_photos.py",
+            "app/routes_collections.py",
             "app/images.py",
             "app/static/admin.js",
             "app/templates/admin.html",
@@ -88,6 +89,7 @@ AREAS = {
             "tests/test_caption_limit.py",
             "tests/test_photo_*.py",
             "tests/test_photos_api.py",
+            "tests/test_collections.py",
             "tests/test_upload_*.py",
             "tests/test_image*.py",
             "tests/test_static_versioning.py",

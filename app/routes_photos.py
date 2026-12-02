@@ -20,6 +20,7 @@ class PhotoPatch(BaseModel):
     caption: Annotated[str | None, Field(max_length=CAPTION_MAX)] = None
     focus_x: Annotated[int, Field(ge=0, le=100, strict=True)] | None = None
     focus_y: Annotated[int, Field(ge=0, le=100, strict=True)] | None = None
+    collection_ids: list[int] | None = None
 
 
 class PhotoOrder(BaseModel):
@@ -61,7 +62,7 @@ def get_conn(request: Request):
 Conn = Annotated[sqlite3.Connection, Depends(get_conn)]
 
 
-def photo_dict(row: sqlite3.Row) -> dict:
+def photo_dict(row: sqlite3.Row, collection_ids=()) -> dict:
     return {
         "id": row["id"],
         "url": f"/photos/{row['filename']}",
@@ -74,12 +75,20 @@ def photo_dict(row: sqlite3.Row) -> dict:
         "focus_x": row["focus_x"],
         "focus_y": row["focus_y"],
         "uploaded_at": row["uploaded_at"],
+        "collection_ids": list(collection_ids),
     }
 
 
+def photo_dicts(conn: sqlite3.Connection, rows) -> list[dict]:
+    links = db.photo_collection_ids(conn, [r["id"] for r in rows])
+    return [photo_dict(r, links.get(r["id"], [])) for r in rows]
+
+
 @router.get("")
-def list_photos(conn: Conn, all: bool = False):
-    return [photo_dict(r) for r in db.list_photos(conn, enabled_only=not all)]
+def list_photos(conn: Conn, all: bool = False, collection: int | None = None):
+    if not all:
+        return photo_dicts(conn, db.list_pool(conn))
+    return photo_dicts(conn, db.list_photos(conn, collection_id=collection))
 
 
 @router.post("")
@@ -87,7 +96,11 @@ def upload_photos(
     request: Request,
     files: Annotated[list[UploadFile], File()],
     conn: Conn,
+    collection: int | None = None,
 ):
+    if collection is not None and db.get_collection(conn, collection) is None:
+        raise HTTPException(400, "unknown collection")
+    collection_ids = None if collection is None else [collection]
     state = request.app.state
     uploaded_by = (request.headers.get("user-agent") or "")[:200] or None
     created, errors = [], []
@@ -117,12 +130,13 @@ def upload_photos(
                     p.height,
                     uploaded_by=uploaded_by,
                     source_sha256=digest,
+                    collection_ids=collection_ids,
                 )
             except sqlite3.Error:
                 images.delete_files(p.filename, p.thumb, state.photos_dir, state.thumbs_dir)
                 errors.append({"name": f.filename, "error": "save failed"})
                 continue
-            created.append(photo_dict(row))
+            created.append(photo_dicts(conn, [row])[0])
     finally:
         if created:
             events.publish("photos_changed")
@@ -137,7 +151,7 @@ def set_order(body: PhotoOrder, conn: Conn):
         raise HTTPException(400, f"unknown ids: {unknown}")
     db.set_order(conn, body.ids)
     events.publish("photos_changed")
-    return [photo_dict(r) for r in db.list_photos(conn)]
+    return photo_dicts(conn, db.list_photos(conn))
 
 
 @router.patch("/{id}")
@@ -152,9 +166,15 @@ def patch_photo(id: int, body: PhotoPatch, conn: Conn):
     for k in ("focus_x", "focus_y"):
         if getattr(body, k) is not None:
             fields[k] = getattr(body, k)
+    if body.collection_ids is not None:
+        unknown = db.unknown_collection_ids(conn, body.collection_ids)
+        if unknown:
+            raise HTTPException(400, f"unknown collection ids: {unknown}")
     row = db.update_photo(conn, id, **fields)
+    if body.collection_ids is not None:
+        db.set_photo_collections(conn, id, body.collection_ids)
     events.publish("photos_changed")
-    return photo_dict(row)
+    return photo_dicts(conn, [row])[0]
 
 
 @router.delete("/{id}", status_code=204)
