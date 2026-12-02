@@ -187,7 +187,7 @@
   function inScroller(el, styleOf) {
     for (; el && el.nodeType === 1; el = el.parentElement) {
       const oy = styleOf(el).overflowY;
-      if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight) return true;
+      if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight && el.scrollTop > 0) return true;
     }
     return false;
   }

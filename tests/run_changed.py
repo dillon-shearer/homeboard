@@ -16,8 +16,6 @@ SHARED = [
     "app/settings.py",
     "app/migrations/*",
     "app/*/.gitkeep",
-    "app/static/win95.css",
-    "app/static/admin.css",
     "app/static/manifest.webmanifest",
     "app/static/icon-512.png",
     "tests/conftest.py",
@@ -25,6 +23,8 @@ SHARED = [
     "requirements*.txt",
     "pyproject.toml",
 ]
+
+CHROME_CSS = ["app/static/win95.css", "app/static/admin.css"]
 
 AREAS = {
     "lists": (
@@ -295,6 +295,13 @@ AREAS = {
 
 IMPORT = re.compile(r"^from tests(?:\.(\w+)| import (\w+))", re.MULTILINE)
 
+USES_CHROME = re.compile(
+    r"\bdef \w+\([^)]*\b(?:chrome|browser)\b"
+    r"|usefixtures\([^)]*\b(?:chrome|browser)\b"
+    r"|_Chrome\("
+    r"|win95\.css|admin\.css"
+)
+
 
 def _match(path, globs):
     return any(fnmatch(path, g) for g in globs)
@@ -320,6 +327,12 @@ def _importers(names, root=ROOT):
     return found
 
 
+def _css_readers(root=ROOT):
+    return {
+        t for t in test_files(root) if USES_CHROME.search((root / t).read_text(encoding="utf-8"))
+    }
+
+
 def select(paths, root=ROOT):
     paths = [p.replace("\\", "/").removeprefix("./") for p in paths]
     paths = [p for p in paths if p.startswith(WATCHED)]
@@ -333,6 +346,9 @@ def select(paths, root=ROOT):
             return "all"
         if fnmatch(p, "tests/test_*.py"):
             changed_tests.add(p)
+            continue
+        if _match(p, CHROME_CSS):
+            picked.update(_css_readers(root))
             continue
         areas = [tests for sources, tests in AREAS.values() if _match(p, sources)]
         if not areas:
@@ -350,7 +366,7 @@ def unmapped(root=ROOT):
     for top in ("app", "deploy"):
         for p in sorted((root / top).rglob("*")):
             rel = p.relative_to(root).as_posix()
-            if not p.is_file() or "__pycache__" in rel or _match(rel, SHARED):
+            if not p.is_file() or "__pycache__" in rel or _match(rel, SHARED + CHROME_CSS):
                 continue
             if not any(_match(rel, s) for s in sources):
                 missing.append(rel)

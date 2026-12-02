@@ -14,6 +14,8 @@ from fastapi.testclient import TestClient
 from app import routes_sound, spotify, weather
 from app.main import create_app
 from tests.chrome import api, api_at, needs_chrome, needs_node
+from tests.test_control_panel import DOWN as PANEL_DOWN
+from tests.test_control_panel import HIDDEN, OPEN
 from tests.test_tv_spotify import SIZES as SP_SIZES
 from tests.test_tv_spotify import _playing, _png
 from tests.test_tv_weather import _seed_cache
@@ -834,6 +836,101 @@ def test_kiosk_swipe_changes_screen_and_tap_reaches_iframe(chrome, server):
     assert opened is True
     assert len(frame["cards"]) == 3
     assert (settings["channel"], settings["screen_id"]) == ("screen", notes["id"])
+
+
+LONG = """JSON.stringify((() => {
+  const frame = document.getElementById('channel');
+  const doc = frame.contentDocument;
+  const ul = doc && doc.querySelector('#screen .tv-card[data-kind="lists"] ul[data-list]');
+  if (!ul || !ul.lastElementChild) return null;
+  const f = frame.getBoundingClientRect(), r = ul.getBoundingClientRect();
+  const li = ul.lastElementChild, last = li.getBoundingClientRect();
+  return {title: doc.getElementById('title').textContent, rows: ul.children.length,
+    x: f.left + r.left + r.width / 2, top: f.top + r.top, bottom: f.top + r.bottom,
+    lastY: f.top + last.top + last.height / 2,
+    lastIn: last.top >= r.top - 1 && last.bottom <= r.bottom + 1,
+    lastId: Number(li.getAttribute('data-item')), lastDone: li.classList.contains('done'),
+    scroll: Math.round(ul.scrollTop), bar: ul.offsetWidth - ul.clientWidth, old: !!ul.__old,
+    more: doc.querySelectorAll('#screen .tv-lists-body .more').length};
+})())"""
+SETTLED = (
+    "!document.getElementById('channel').classList.contains('slide') && "
+    "!document.getElementById('control-panel').classList.contains('slide')"
+)
+LONG_UL = (
+    "document.getElementById('channel').contentDocument"
+    ".querySelector('#screen .tv-card[data-kind=\"lists\"] ul[data-list]')"
+)
+
+
+@needs_chrome
+def test_long_tv_list_scrolls_under_the_finger(chrome, server):
+    with api_at(server) as c:
+        for lst in c.get("/api/lists").json():
+            c.patch(f"/api/lists/{lst['id']}", json={"tv_open": False})
+        big = c.post("/api/lists", json={"name": "Long"}).json()
+        c.patch(f"/api/lists/{big['id']}", json={"tv_open": True})
+        for i in range(3):
+            c.post(f"/api/lists/{big['id']}/items", json={"text": f"Item {i}"})
+    screen = _new_screen(
+        server, "Long list", [{"kind": "lists", "col": 0, "row": 0, "w": 2, "h": 2}]
+    )
+    _show_screen(server, screen)
+    chrome.size(1024, 600)
+    chrome.touch()
+    chrome.send("Page.navigate", {"url": f"{server}/"})
+    short = _steady(chrome, LONG, lambda o: o["title"] == "Long list" and o["rows"] == 3)
+    with api_at(server) as c:
+        for i in range(3, 40):
+            c.post(f"/api/lists/{big['id']}/items", json={"text": f"Item {i}"})
+    full = _steady(chrome, LONG, lambda o: o["rows"] == 40)
+    for _ in range(30):
+        o = _json(chrome, LONG)
+        if o["lastIn"]:
+            break
+        _swipe(chrome, [{"x": o["x"], "y": o["bottom"] - 20 - 30 * i} for i in range(11)])
+        _until(lambda: _json(chrome, LONG)["scroll"], lambda v, s=o["scroll"]: v > s, tries=20)
+    end = _steady(chrome, LONG, lambda o: o["lastIn"])
+    lists_seen = chrome.eval(
+        "document.getElementById('channel').contentWindow.__test.heard('lists_changed')"
+    )
+    chrome.eval(
+        f"{LONG_UL}.__old = true; document.getElementById('channel').contentWindow"
+        ".__test.skip(1000)"
+    )
+    _tap(chrome, end["x"], end["lastY"])
+    api_done = _until(lambda: _done(server, end["lastId"]), bool)
+    chrome.wait(
+        "document.getElementById('channel').contentWindow.__test.heard('lists_changed') > "
+        f"{lists_seen}"
+    )
+    ticked = _steady(chrome, LONG, lambda o: o["lastDone"] and not o["old"])
+    _swipe(chrome, [{"x": ticked["x"], "y": ticked["top"] + 20 + 25 * i} for i in range(11)])
+    up = _until(lambda: _json(chrome, LONG), lambda o: o["scroll"] < ticked["scroll"])
+    scrolled_hidden = chrome.eval(HIDDEN)
+    api.put(f"{server}/api/settings", json={"channel": "photos", "screen_id": screen["id"]})
+    away = _until(lambda: _json(chrome, LONG), lambda o: o["scroll"] == 0)
+    _show_screen(server, screen)
+    chrome.wait("document.getElementById('channel').style.transform === 'translateX(0px)'")
+    top = _steady(chrome, LONG, lambda o: o["scroll"] == 0)
+    chrome.wait(SETTLED)
+    _swipe(chrome, [{"x": top["x"], "y": top["top"] + 10 + 35 * i} for i in range(11)])
+    chrome.wait(OPEN)
+    _swipe(chrome, [{"x": 500, "y": y} for y in reversed(PANEL_DOWN)])
+    chrome.wait(HIDDEN)
+    chrome.wait(SETTLED)
+    chrome.eval("__test.skip(1000)")
+    _swipe(chrome, [{"x": top["x"] - 200 + 40 * i, "y": top["top"] + 60} for i in range(11)])
+    moved = _until(lambda: _settings(server), lambda s: s["screen_id"] != screen["id"])
+    assert short["bar"] == 0
+    assert full["bar"] == 16 and not full["lastIn"] and full["more"] == 0
+    assert end["lastIn"] and end["scroll"] > 0 and end["more"] == 0
+    assert api_done is True
+    assert ticked["lastDone"] and abs(ticked["scroll"] - end["scroll"]) <= 1
+    assert 0 < up["scroll"] < ticked["scroll"] and scrolled_hidden is True
+    assert away["scroll"] == 0 and top["rows"] == 40
+    assert moved["screen_id"] != screen["id"]
+    assert chrome.eval("window.__errors") == []
 
 
 def _seed_month(base, extra=0):
