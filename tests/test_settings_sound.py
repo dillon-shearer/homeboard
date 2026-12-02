@@ -212,7 +212,11 @@ def test_helper_down_shows_helper_not_running(chrome, server, monkeypatch):
     chrome.eval("document.getElementById('speaker-connect').click()")
     _wait(chrome, "window.__sent.length === 1 && window.__inflight === 0")
     _wait(chrome, "!document.getElementById('speaker-connect').disabled")
-    after = chrome.eval("document.getElementById('speaker-state').textContent")
+    after = _wait(
+        chrome,
+        "(t => t !== 'Connecting...' && t)"
+        "(document.getElementById('speaker-state').textContent)",
+    )
     errors = chrome.eval("window.__errors")
     assert speaker == "Helper not running"
     assert note == "Sign in to Spotify first"
