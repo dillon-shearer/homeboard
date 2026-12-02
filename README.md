@@ -34,6 +34,7 @@ Test scratch files (pytest folders, Chrome profiles) always go to the local temp
 - No fixed sleeps. Wait by polling a condition with a bound (the pattern in tests/chrome.py). A sleep over 0.1 s is a bug.
 - One new behaviour, one test. Do not add a second test for the same path from another angle, and do not keep an old test when a new one covers it.
 - Before adding a test file, grep tests/ for one that already covers the page or module and add there.
+- The one approved source-text test is tests/test_no_comments.py, which fails on any code comment.
 
 Tests live under `tests/` as `test_*.py` files. The board runs the same two steps for each ticket: `worktree_setup` and `test` in `.kanban95/config.json`. Both skip cleanly while `requirements-dev.txt` or the tests do not exist yet.
 
