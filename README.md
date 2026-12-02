@@ -18,6 +18,8 @@ Run the tests:
 python -m pytest -q -n auto
 ```
 
+Test scratch files (pytest folders, Chrome profiles) always go to the local temp folder, `%LOCALAPPDATA%\Temp\homeboard-tests` on Windows and `/tmp/homeboard-tests` elsewhere, whatever TEMP, TMP and TMPDIR say. `tests/conftest.py` sets this.
+
 ### When to write a test
 
 - A test pins a behaviour a user would notice break: a request that returns the wrong thing, a tap that does nothing, data that is lost. It does not assert markup, CSS values, element ids, a count of rows, a schema version number, or the full list of settings keys.

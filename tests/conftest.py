@@ -1,7 +1,18 @@
+import os
+import tempfile
+from pathlib import Path
+
 import pytest
 
-from app import spotify
-from tests.chrome import browser, chrome, server  # noqa: F401
+LOCAL_TEMP = Path(os.environ["LOCALAPPDATA"]) / "Temp" if os.name == "nt" else Path("/tmp")
+SCRATCH = LOCAL_TEMP / "homeboard-tests"
+SCRATCH.mkdir(parents=True, exist_ok=True)
+for _name in ("TEMP", "TMP", "TMPDIR"):
+    os.environ[_name] = str(SCRATCH)
+tempfile.tempdir = None
+
+from app import spotify  # noqa: E402
+from tests.chrome import browser, chrome, server  # noqa: E402, F401
 
 
 @pytest.fixture(autouse=True)
