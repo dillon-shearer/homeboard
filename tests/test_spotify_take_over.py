@@ -83,11 +83,13 @@ def test_control_takes_over_home_board_and_retries(linked, fake, verb, path, cal
 
 
 @pytest.mark.parametrize("verb,path,call,play", CONTROLS)
-def test_control_without_home_board_is_409(linked, fake, verb, path, call, play):
+def test_control_without_home_board_is_409(linked, fake, monkeypatch, verb, path, call, play):
+    monkeypatch.setattr(spotify, "DEVICE_WAIT_S", 0)
+    monkeypatch.setattr(spotify, "restart_speaker", lambda: False)
     fake.routes[("GET", "/me/player/devices")] = (200, {"devices": [DEVICES["devices"][0]]})
     r = _send(linked, verb, path)
     assert r.status_code == 409
-    assert r.json() == {"detail": "Home Board speaker not found"}
+    assert r.json() == {"detail": spotify.NO_SPEAKER}
     assert fake.count("PUT", "/me/player") == 0
 
 
