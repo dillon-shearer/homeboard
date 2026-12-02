@@ -1462,7 +1462,7 @@ def test_spotify_taps_send_controls(chrome, server, fake, tmp_path):
 
     _sp_tap(chrome, '[data-sp="vol-up"]')
     _sp_until(lambda: fake.sent("PUT", "/api/spotify/volume"), "the volume call")
-    assert fake.sent("PUT", "/api/spotify/volume")[0][2] == {"volume_percent": 45}
+    assert fake.sent("PUT", "/api/spotify/volume")[0][2] == {"volume_percent": 42}
 
     assert not fake.connected
     _sp_tap(chrome, '[data-sp="speaker"]')

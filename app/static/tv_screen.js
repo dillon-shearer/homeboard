@@ -36,7 +36,7 @@
   var SPOTIFY_END_MS = 1000;
   var SPOTIFY_EXTRA_EVERY = 2;
   var SPOTIFY_NOTE_MS = 3000;
-  var VOLUME_STEP = 5;
+  var VOLUME_STEP = 2;
   var SPOTIFY_LAYOUTS = { "2x2": "full", "2x1": "wide", "1x2": "tall", "1x1": "tile" };
   var NOT_LINKED_TEXT = "Spotify not linked";
   var IDLE_TEXT = "Nothing playing";
@@ -810,7 +810,13 @@
           var known = typeof now.volume === "number";
           var vol = el("div", "sp-volume");
           vol.appendChild(spotButton("vol-down", "Volume down", null, "-")).disabled = !known;
-          vol.appendChild(el("span", "sp-volbar")).appendChild(el("i")).style.width = (known ? now.volume : 0) + "%";
+          var slider = vol.appendChild(el("input", "sp-volslider"));
+          slider.type = "range";
+          slider.min = "0";
+          slider.max = "100";
+          slider.step = "1";
+          slider.setAttribute("aria-label", "Volume");
+          slider.disabled = !known;
           vol.appendChild(spotButton("vol-up", "Volume up", null, "+")).disabled = !known;
           vol.appendChild(el("span", "sp-vol", known ? now.volume + "%" : "--%"));
           controls.appendChild(vol);
@@ -837,7 +843,7 @@
     var layout = spotifyLayout(widget);
     var full = layout === "full";
     var sig = JSON.stringify([layout, kind, kind === "unlinked" || !now ? null : [now.track, now.artist, now.cover,
-      now.duration_ms, now.volume, now.device, !!now.on_board, staleText(now)],
+      now.duration_ms, typeof now.volume === "number", now.device, !!now.on_board, staleText(now)],
       full ? [sp.shown || [], speakerOn(sp.sound), !!sp.connecting] : null, sp.note || null]);
     var body = card.querySelector(".sp");
     if (!body || body.getAttribute("data-sig") !== sig) {
@@ -854,6 +860,11 @@
       card.appendChild(body);
       var list = body.querySelector(".sp-pls");
       if (list) list.scrollTop = scroll;
+    }
+    var slider = body.querySelector(".sp-volslider");
+    if (slider && typeof now.volume === "number") {
+      slider.value = String(now.volume);
+      body.querySelector(".sp-vol").textContent = now.volume + "%";
     }
     var bar = body.querySelector(".sp-bar i");
     if (!bar) return;
@@ -1247,6 +1258,13 @@
     volumeChain(delta);
   }
 
+  function onVolumeSlide(e) {
+    var t = e.target;
+    if (!t.classList || !t.classList.contains("sp-volslider") || t.disabled) return;
+    if (!spot.now || typeof spot.now.volume !== "number") return;
+    volumeChain.to(Number(t.value));
+  }
+
   function spotifyTap(btn) {
     var now = spot.now || {};
     if (btn.hasAttribute("data-playlist")) {
@@ -1519,6 +1537,7 @@
   document.addEventListener("touchstart", onTouchStart, { passive: true });
   document.addEventListener("touchend", onTouchEnd, { passive: true });
   screenEl.addEventListener("click", onClick);
+  document.addEventListener("input", onVolumeSlide);
   document.getElementById("day-close").addEventListener("click", closeDay);
   document.getElementById("day-backdrop").addEventListener("click", closeDay);
   window.addEventListener("resize", render);

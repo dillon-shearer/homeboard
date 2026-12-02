@@ -184,6 +184,10 @@
     return dy > 0 && swipeCommits(dy, dx, v);
   }
 
+  function isRange(el) {
+    return !!el && el.tagName === "INPUT" && el.type === "range";
+  }
+
   function inScroller(el, styleOf) {
     for (; el && el.nodeType === 1; el = el.parentElement) {
       const oy = styleOf(el).overflowY;
@@ -376,7 +380,7 @@
   const NOW_POLL_MS = 15000;
   const NOW_AFTER_TAP_MS = 1000;
   const NOW_NOTE_MS = 3000;
-  const VOLUME_STEP = 5;
+  const VOLUME_STEP = 2;
   const PHOTOS_ICON = '<svg class="w95-icon-img" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="5" width="28" height="22" fill="#000"/><rect x="3" y="6" width="26" height="20" fill="#c0c0c0"/><rect x="5" y="8" width="22" height="16" fill="#00ffff"/><polygon points="5,24 13,14 19,21 22,18 27,24" fill="#008000"/><rect x="21" y="10" width="4" height="4" fill="#ffff00"/></svg>';
   const SCREEN_ICON = '<svg class="w95-icon-img" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="4" width="28" height="20" fill="#000"/><rect x="3" y="5" width="26" height="18" fill="#c0c0c0"/><rect x="5" y="7" width="22" height="14" fill="#000080"/><rect x="7" y="9" width="8" height="2" fill="#00ffff"/><rect x="7" y="13" width="12" height="2" fill="#00ffff"/><rect x="24" y="22" width="2" height="1" fill="#00ff00"/><rect x="13" y="24" width="6" height="3" fill="#808080"/><rect x="8" y="27" width="16" height="2" fill="#000"/><rect x="9" y="27" width="14" height="1" fill="#c0c0c0"/></svg>';
 
@@ -403,12 +407,14 @@
   const nowLineEl = document.getElementById("cp-now-line");
   const nowInfoEl = document.getElementById("cp-now-info");
   const nowHereEl = document.getElementById("cp-now-here");
-  const nowPlayEls = ["cp-now-prev", "cp-now-toggle", "cp-now-next", "cp-now-down", "cp-now-up", "cp-now-volume"]
+  const nowPlayEls = ["cp-now-prev", "cp-now-toggle", "cp-now-next", "cp-now-vol-row", "cp-now-down", "cp-now-up",
+    "cp-now-volume"]
     .map(function (id) { return document.getElementById(id); });
   const nowToggleEl = document.getElementById("cp-now-toggle");
   const nowDownEl = document.getElementById("cp-now-down");
   const nowUpEl = document.getElementById("cp-now-up");
   const nowVolumeEl = document.getElementById("cp-now-volume");
+  const nowSliderEl = document.getElementById("cp-now-slider");
   const kioskEl = document.getElementById("cp-kiosk");
   const kioskErrorEl = document.getElementById("cp-kiosk-error");
   const KIOSK_PRESETS = {
@@ -829,7 +835,7 @@
 
   function onTouchStart(e) {
     markActivity();
-    const p = sliding || panelSliding ? null : touchPoint(e);
+    const p = sliding || panelSliding || isRange(e.target) ? null : touchPoint(e);
     touchStart = p ? { x: p.x, y: p.y, samples: [p], grab: panelGrab(e) } : null;
     lastMove = null;
     shownId = null;
@@ -1134,6 +1140,8 @@
     nowToggleEl.textContent = row.toggle;
     nowDownEl.disabled = !row.known;
     nowUpEl.disabled = !row.known;
+    nowSliderEl.disabled = !row.known;
+    if (row.known) nowSliderEl.value = String(now.volume);
     nowVolumeEl.textContent = row.volume;
   }
 
@@ -1188,6 +1196,12 @@
     markActivity();
     if (!nowData || typeof nowData.volume !== "number") return;
     volumeChain(delta);
+  }
+
+  function nowVolumeSlide() {
+    markActivity();
+    if (!nowData || typeof nowData.volume !== "number") return;
+    volumeChain.to(Number(nowSliderEl.value));
   }
 
   function askRestart() {
@@ -1341,6 +1355,7 @@
     document.getElementById("cp-now-next").addEventListener("click", function () { nowTap("next"); });
     nowDownEl.addEventListener("click", function () { nowVolumeTap(-VOLUME_STEP); });
     nowUpEl.addEventListener("click", function () { nowVolumeTap(VOLUME_STEP); });
+    nowSliderEl.addEventListener("input", nowVolumeSlide);
     hookKiosk();
   }
 

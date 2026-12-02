@@ -1000,8 +1000,7 @@ body.tv {
   font-size: 2.6vh;
 }
 
-.sp-bar,
-.sp-volbar {
+.sp-bar {
   flex: 1;
   height: 2vh;
   background: var(--w95-light);
@@ -1009,12 +1008,41 @@ body.tv {
   border-color: var(--w95-shadow) var(--w95-light) var(--w95-light) var(--w95-shadow);
 }
 
-.sp-volbar {
-  height: 3vh;
+.sp-volslider {
+  flex: 1;
+  min-width: 0;
+  height: 8.4vh;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
-.sp-bar i,
-.sp-volbar i {
+.sp-volslider::-webkit-slider-runnable-track {
+  height: 1.4vh;
+  background: var(--w95-light);
+  border: 1px solid;
+  border-color: var(--w95-shadow) var(--w95-light) var(--w95-light) var(--w95-shadow);
+  box-shadow: inset 1px 1px 0 var(--w95-dark);
+}
+
+.sp-volslider::-webkit-slider-thumb {
+  width: 4.4vh;
+  height: 7.4vh;
+  margin-top: calc(-3vh - 1px);
+  background: var(--w95-face);
+  border: 1px solid;
+  border-color: var(--w95-light) var(--w95-dark) var(--w95-dark) var(--w95-light);
+  box-shadow: inset -1px -1px 0 var(--w95-shadow), inset 1px 1px 0 #dfdfdf;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.sp-volslider:disabled::-webkit-slider-thumb {
+  background: #dfdfdf;
+}
+
+.sp-bar i {
   display: block;
   height: 100%;
   background: var(--w95-title);
