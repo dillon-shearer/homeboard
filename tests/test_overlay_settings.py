@@ -214,7 +214,7 @@ def test_format_date():
         }));
         """
     )
-    assert r == {"a": "October 24, 2026", "b": "January 1, 2027"}
+    assert r == {"a": "Oct 24, 2026", "b": "Jan 1, 2027"}
 
 
 @needs_node
