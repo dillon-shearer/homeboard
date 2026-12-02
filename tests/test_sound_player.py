@@ -124,6 +124,16 @@ def test_playlist_tile_plays_it(chrome, server, fake):
     assert fake.sent("POST", "/api/spotify/play-playlist") == [
         ("POST", "/api/spotify/play-playlist", "pl-dinner")
     ]
+    more = SP_SHOWN + [{"id": f"x{n}", "name": f"X {n}", "cover": None} for n in range(6)]
+    api.put(f"{server}/api/spotify/shown", json=more).raise_for_status()
+    _open(chrome, server)
+    chrome.wait(f"document.querySelectorAll('[data-playlist]').length === {len(more)}")
+    seen = "[...document.querySelectorAll('[data-playlist]')].filter(b => b.offsetParent).length"
+    assert chrome.eval(seen) == 5
+    button = "document.querySelector('#board-playlists + .show-all')"
+    assert chrome.eval(f"{button}.textContent") == f"Show all ({len(more)})"
+    chrome.eval(f"{button}.click()")
+    assert chrome.eval(seen) == len(more)
 
 
 @needs_chrome
