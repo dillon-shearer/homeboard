@@ -2,6 +2,8 @@
 
 A DIY wall board. A Raspberry Pi drives a monitor that shows a full screen photo slideshow, and phones on the home LAN manage the photos through a small admin site.
 
+UI changes follow the [UI standard](docs/UI_STANDARD.md).
+
 ## Build and test
 
 Needs Python 3.11 or newer. There is no build step: the server is Python and the pages are plain HTML and JS.
