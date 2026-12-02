@@ -596,7 +596,13 @@
     var old = card.querySelector(".tv-lists-body");
     var sig = JSON.stringify([sizeOf(widget), widget.list_id, ctx.lists || [], innerWidth, innerHeight]);
     if (old && old.getAttribute("data-sig") === sig) return;
-    if (old) card.removeChild(old);
+    var scroll = {};
+    if (old) {
+      Array.prototype.forEach.call(old.querySelectorAll("ul[data-list]"), function (u) {
+        scroll[u.getAttribute("data-list")] = u.scrollTop;
+      });
+      card.removeChild(old);
+    }
     var body = el("div", "tv-lists-body");
     body.setAttribute("data-sig", sig);
     card.appendChild(body);
@@ -609,8 +615,7 @@
         body.appendChild(el("p", "tv-msg", PICK_TEXT));
         return;
       }
-      body.appendChild(itemList(one));
-      fitList(body);
+      keepScroll(body.appendChild(itemList(one)), one, scroll);
       return;
     }
     var tabs = tabLists(lists, widget);
@@ -636,7 +641,12 @@
     else grid.style.gridTemplateColumns = splitTracks(open.length);
     open.forEach(function (l) { grid.appendChild(listCard(l, full)); });
     body.appendChild(grid);
-    Array.prototype.forEach.call(grid.children, fitList);
+    open.forEach(function (l, i) { keepScroll(grid.children[i].querySelector("ul"), l, scroll); });
+  }
+
+  function keepScroll(ul, list, scroll) {
+    ul.setAttribute("data-list", list.id);
+    if (scroll[list.id]) ul.scrollTop = scroll[list.id];
   }
 
   function weatherIcon(name) {
