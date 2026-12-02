@@ -36,10 +36,24 @@ Where it shows today: app/templates/display.html (the Control Panel and its Sett
 ### L1
 Any picker or settings list of unknown length shows 5 rows, then a "Show all (N)" button that opens it in place, and "Show fewer" to close. Ticked rows sort first so they are always in view. A native select is exempt.
 
-Where it shows today: not built yet.
+Where it shows today: app/static/showall.js (ShowAll.apply, shared by both pages that use it). Every phone list built from an array of unknown length:
+
+| List | File | L1 |
+| --- | --- | --- |
+| Settings > Sound, playlists on the board (#playlists) | app/static/settings_sound.js | Applied |
+| Sound page playlist tiles (#board-playlists) | app/static/sound.js | Applied |
+| Photo grid | app/static/admin.js | Exempt, L2 content (has its own Show more paging) |
+| Upload progress rows (#upload-list) | app/static/admin.js | Exempt, L2 content (the files just picked) |
+| List tabs (#tabs) | app/static/lists.js | Exempt, L2 tab row |
+| List items (#items) | app/static/lists.js | Exempt, L2 content |
+| Calendar year (#year-select) | app/static/calendar.js | Exempt, native select |
+| Calendar day events (#day-events) | app/static/calendar.js | Exempt, L2 content |
+| TV screen buttons on Start (#tv-stops) | app/static/tv_admin.js | Exempt, L2 segmented buttons |
+| Widget size and widget list (#widget-size, #widget-list) | app/static/tv_admin.js | Exempt, native select |
+| settings.js, start.js | | No list built from an array |
 
 ### L2
-Exempt from L1: content itself (photo grid, list items, calendar events).
+Exempt from L1: content itself (photo grid, list items, calendar events), tab rows and segmented button rows (the open one is always in view).
 
 Where it shows today: app/templates/admin.html (the photo grid shows every photo).
 
@@ -144,6 +158,7 @@ Where it shows today: not built yet.
 ## Decisions log
 
 ### 2026-12-02
+- Tab rows and segmented button rows (List tabs, TV screen buttons) are exempt from L1 under L2.
 - Volume: slider 0-100 with - and + of 2 on the board and the phone (replaces steps of 5).
 - Date on the photo screen reads "Dec 2, 2026".
 - Control Panel: the screen behind goes 60% dark and the panel sits inside a wider gap.

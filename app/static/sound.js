@@ -2,6 +2,7 @@
   "use strict";
 
   var P = typeof Player !== "undefined" ? Player : require("./player.js");
+  var Rows = typeof ShowAll !== "undefined" ? ShowAll : require("./showall.js");
   var getJSON = P.getJSON;
   var formatMs = P.formatMs;
   var progressAt = P.progressAt;
@@ -293,6 +294,7 @@
       li.appendChild(b);
       ul.appendChild(li);
     });
+    Rows.apply(ul);
     $("playlists-none").hidden = !!(rows && rows.length);
   }
 

@@ -171,6 +171,7 @@ AREAS = {
             "app/static/sound.css",
             "app/static/player.js",
             "app/static/settings_sound.js",
+            "app/static/showall.js",
             "app/templates/sound.html",
         ],
         [
@@ -183,6 +184,7 @@ AREAS = {
             "tests/test_kiosk_settings_dialog.py",
             "tests/test_now_playing_*.py",
             "tests/test_player_shared.py",
+            "tests/test_show_all.py",
             "tests/test_review_spotify.py",
             "tests/test_bounded_work.py",
             "tests/test_tv_spotify*.py",
