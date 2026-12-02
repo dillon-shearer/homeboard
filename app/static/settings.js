@@ -11,8 +11,13 @@
   var BRIGHTNESS_MAX = 100;
   var RADIO_KEYS = ["fit", "clock_pos", "caption_pos", "clock_on_top", "date_pos", "date_on_top", "cover_pos", "cover_on_top"];
 
+  var NIGHT_STEP = 5;
+  var NIGHT_TIMES = { "night-start": "night_start", "night-end": "night_end" };
+  var NIGHT_LEVELS = { "night-brightness": "night_brightness", "day-brightness": "day_brightness" };
+
   var current = {};
   var sliding = false;
+  var nightSliding = {};
   var rebootBusy = false;
 
   function $(id) {
@@ -63,6 +68,7 @@
     var checks = document.querySelectorAll(".checks input[data-key]");
     for (var n = 0; n < checks.length; n++) checks[n].checked = !!s[checks[n].getAttribute("data-key")];
     if (!sliding && typeof s.brightness === "number") showBrightness(clampBrightness(s.brightness));
+    renderNight(s);
     document.dispatchEvent(new CustomEvent("homeboard:settings", { detail: s }));
   }
 
@@ -170,6 +176,79 @@
     putSettings({ brightness: v });
   }
 
+  function showLevel(input, v) {
+    input.value = String(v);
+    $(input.id + "-value").textContent = v + "%";
+  }
+
+  function renderNight(s) {
+    var off = !s.night_dim;
+    Object.keys(NIGHT_TIMES).forEach(function (id) {
+      var input = $(id);
+      var key = NIGHT_TIMES[id];
+      if (document.activeElement !== input && typeof s[key] === "string") input.value = s[key];
+      input.disabled = off;
+    });
+    Object.keys(NIGHT_LEVELS).forEach(function (id) {
+      var key = NIGHT_LEVELS[id];
+      if (!nightSliding[key] && typeof s[key] === "number") showLevel($(id), clampBrightness(s[key]));
+      $(id).disabled = off;
+      $(id + "-minus").disabled = off;
+      $(id + "-plus").disabled = off;
+    });
+    var rows = document.querySelectorAll(".night-row");
+    for (var n = 0; n < rows.length; n++) rows[n].classList.toggle("off", off);
+  }
+
+  function onNightTimeChange(e) {
+    var input = e.currentTarget;
+    var key = NIGHT_TIMES[input.id];
+    var other = key === "night_start" ? current.night_end : current.night_start;
+    var v = input.value;
+    if (!/^\d\d:\d\d$/.test(v)) {
+      input.value = current[key] || "";
+      return;
+    }
+    if (v === other) {
+      input.value = current[key] || "";
+      $("night-error").hidden = false;
+      return;
+    }
+    $("night-error").hidden = true;
+    if (v === current[key]) return;
+    setSetting(key, v);
+  }
+
+  function makeLevel(id) {
+    var input = $(id);
+    var key = NIGHT_LEVELS[id];
+    var timer = null;
+
+    function put() {
+      nightSliding[key] = false;
+      var v = clampBrightness(input.value);
+      showLevel(input, v);
+      if (v === current[key]) return;
+      setSetting(key, v);
+    }
+
+    function step(delta) {
+      if (input.disabled) return;
+      nightSliding[key] = true;
+      showLevel(input, clampBrightness(Number(input.value) + delta));
+      clearTimeout(timer);
+      timer = setTimeout(put, STEP_DEBOUNCE_MS);
+    }
+
+    input.addEventListener("input", function () {
+      nightSliding[key] = true;
+      $(id + "-value").textContent = clampBrightness(input.value) + "%";
+    });
+    input.addEventListener("change", put);
+    holdStep($(id + "-minus"), function () { step(-NIGHT_STEP); });
+    holdStep($(id + "-plus"), function () { step(NIGHT_STEP); });
+  }
+
   function openRestart() {
     $("restart-error").hidden = true;
     $("restart-dialog").hidden = false;
@@ -235,6 +314,10 @@
     for (var n = 0; n < checks.length; n++) checks[n].addEventListener("change", onCheckChange);
     $("brightness").addEventListener("input", onBrightnessInput);
     $("brightness").addEventListener("change", onBrightnessChange);
+    Object.keys(NIGHT_TIMES).forEach(function (id) {
+      $(id).addEventListener("change", onNightTimeChange);
+    });
+    Object.keys(NIGHT_LEVELS).forEach(makeLevel);
     $("restart").addEventListener("click", openRestart);
     $("restart-yes").addEventListener("click", restartBoard);
     $("restart-no").addEventListener("click", closeRestart);
