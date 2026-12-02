@@ -12,6 +12,8 @@ PORT = 8002
 SETTINGS_URL = "http://127.0.0.1:8000/api/settings"
 SOLOIST_EXPIRES = "/opt/soloist/expires"
 SOLOIST_NOW = ["/opt/soloist/soloist", "ctl", "-D", "/var/lib/soloist", "now", "--json"]
+SOLOIST_RESTART = ["sudo", "-n", "systemctl", "restart", "homeboard-soloist"]
+SOLOIST_RESTART_TIMEOUT_S = 15
 DEFAULT_IDLE_MINUTES = 10
 CONNECT_TRIES = 5
 CONNECT_GAP_S = 3
@@ -144,6 +146,14 @@ def soloist_playing():
     if status in ("paused", "idle"):
         return False
     return None
+
+
+def restart_soloist():
+    try:
+        done = subprocess.run(SOLOIST_RESTART, check=False, timeout=SOLOIST_RESTART_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0
 
 
 def read_setting(key):
@@ -317,6 +327,9 @@ def make_handler(helper):
                 done = subprocess.run(["sudo", "-n", "systemctl", "reboot"], check=False)
                 ok = done.returncode == 0
                 return self.reply(200 if ok else 500, {"rebooting": ok})
+            if self.path == "/soloist/restart":
+                ok = restart_soloist()
+                return self.reply(200 if ok else 500, {"restarted": ok})
             if self.path == "/playing":
                 playing = body.get("playing")
                 if not isinstance(playing, bool):

@@ -46,11 +46,13 @@ def test_play_on_another_device_controls_it_without_transfer(linked):
     assert fake.count("PUT", "/me/player") == 0
 
 
-def test_play_here_without_home_board_is_409(linked):
+def test_play_here_without_home_board_is_409(linked, monkeypatch):
     client, fake = linked
+    monkeypatch.setattr(spotify, "DEVICE_WAIT_S", 0)
+    monkeypatch.setattr(spotify, "restart_speaker", lambda: False)
     fake.routes[("GET", "/me/player/devices")] = (200, {"devices": [{"id": "p", "name": "Phone"}]})
     r = client.post("/api/spotify/play-here")
-    assert r.status_code == 409 and r.json() == {"detail": "Home Board speaker not found"}
+    assert r.status_code == 409 and r.json() == {"detail": spotify.NO_SPEAKER}
     assert fake.count("PUT", "/me/player") == 0
 
 
