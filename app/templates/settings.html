@@ -171,6 +171,23 @@
 <span id="brightness-value" class="volume-value">--%</span>
 </div>
 <div class="checks">
+<label class="w95-check"><input type="checkbox" data-key="night_dim"><span>Night dim<small class="hint">Lower brightness at night</small></span></label>
+</div>
+<label for="night-start" class="night-row">Dim at</label>
+<div><input id="night-start" class="w95-input" type="time"></div>
+<label for="night-end" class="night-row">Brighten at</label>
+<div><input id="night-end" class="w95-input" type="time"></div>
+{% for id, title in [("night-brightness", "Night brightness"), ("day-brightness", "Day brightness")] %}
+<label for="{{ id }}" class="night-row night-wide">{{ title }}</label>
+<div class="volume-row night-wide">
+<button type="button" id="{{ id }}-minus" class="w95-btn volume-step" aria-label="{{ title }} down">&minus;</button>
+<input id="{{ id }}" class="volume-slider night-level" type="range" min="10" max="100" step="1">
+<button type="button" id="{{ id }}-plus" class="w95-btn volume-step" aria-label="{{ title }} up">+</button>
+<span id="{{ id }}-value" class="volume-value night-row">--%</span>
+</div>
+{% endfor %}
+<p id="night-error" class="error night-error" role="alert" hidden>Pick two different times.</p>
+<div class="checks">
 <div><button type="button" id="restart" class="w95-btn">Restart board</button></div>
 </div>
 </div>
@@ -225,6 +242,7 @@
 
 <script src="{{ static_url('player.js') }}"></script>
 <script src="{{ static_url('settings.js') }}"></script>
+<script src="{{ static_url('showall.js') }}"></script>
 <script src="{{ static_url('settings_sound.js') }}"></script>
 </body>
 </html>

@@ -158,6 +158,10 @@
   list-style: none;
 }
 
+.player-tiles + .show-all {
+  margin-top: 8px;
+}
+
 .player-tile {
   flex-direction: column;
   gap: 6px;

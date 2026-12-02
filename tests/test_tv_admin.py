@@ -75,7 +75,7 @@ function make(tag, id) {
     addEventListener: (k, fn) => { (listeners[k] = listeners[k] || []).push(fn); },
     fire: (k) => {
       if (e.disabled) return;
-      (listeners[k] || []).forEach((fn) => fn({ currentTarget: e, target: e, preventDefault() {} }));
+      (listeners[k] || []).forEach((fn) => fn({ currentTarget: e, target: e, detail: 0, preventDefault() {} }));
     },
     focus() {},
     appendChild: (c) => { c.parentNode = e; e.children.push(c); return c; },
@@ -111,7 +111,9 @@ for (const id of ["display-state", "channel-timeout", "name-dialog", "name-form"
   "screen-delete-backdrop", "widget-row", "widget-add", "widget-size", "widget-list-field",
   "widget-list", "widget-remove", "interval", "interval-minus", "interval-plus", "brightness",
   "brightness-value", "restart", "restart-dialog", "restart-error", "restart-yes", "restart-no",
-  "restart-close", "restart-backdrop"]) {
+  "restart-close", "restart-backdrop", "night-start", "night-end", "night-error",
+  "night-brightness", "night-brightness-minus", "night-brightness-plus", "night-brightness-value",
+  "day-brightness", "day-brightness-minus", "day-brightness-plus", "day-brightness-value"]) {
   body.appendChild(make("x", id));
 }
 const row = body.appendChild(make("span", "tv-stops"));

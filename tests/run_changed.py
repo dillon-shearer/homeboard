@@ -79,6 +79,7 @@ AREAS = {
     "photos and uploads": (
         [
             "app/routes_photos.py",
+            "app/routes_collections.py",
             "app/images.py",
             "app/static/admin.js",
             "app/templates/admin.html",
@@ -88,6 +89,7 @@ AREAS = {
             "tests/test_caption_limit.py",
             "tests/test_photo_*.py",
             "tests/test_photos_api.py",
+            "tests/test_collections.py",
             "tests/test_upload_*.py",
             "tests/test_image*.py",
             "tests/test_static_versioning.py",
@@ -122,6 +124,7 @@ AREAS = {
             "tests/test_caption_*.py",
             "tests/test_clock_minute.py",
             "tests/test_brightness.py",
+            "tests/test_night_dim.py",
             "tests/test_overlay_settings.py",
             "tests/test_channel.py",
             "tests/test_tv_slide.py",
@@ -171,6 +174,7 @@ AREAS = {
             "app/static/sound.css",
             "app/static/player.js",
             "app/static/settings_sound.js",
+            "app/static/showall.js",
             "app/templates/sound.html",
         ],
         [
@@ -183,6 +187,7 @@ AREAS = {
             "tests/test_kiosk_settings_dialog.py",
             "tests/test_now_playing_*.py",
             "tests/test_player_shared.py",
+            "tests/test_show_all.py",
             "tests/test_review_spotify.py",
             "tests/test_bounded_work.py",
             "tests/test_tv_spotify*.py",
@@ -193,6 +198,7 @@ AREAS = {
     "settings": (
         [
             "app/routes_settings.py",
+            "app/nightdim.py",
             "app/static/settings.js",
             "app/static/settings_sound.js",
             "app/templates/settings.html",

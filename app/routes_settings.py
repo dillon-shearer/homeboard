@@ -45,6 +45,11 @@ class SettingsPatch(BaseModel):
     weather_location: str | None = None
     speaker_idle_minutes: int | None = None
     speaker_volume: int | None = None
+    night_dim: bool | None = None
+    night_start: str | None = None
+    night_end: str | None = None
+    night_brightness: int | None = None
+    day_brightness: int | None = None
 
 
 class DisplayCurrent(BaseModel):
@@ -81,6 +86,11 @@ def settings_dict(row: sqlite3.Row) -> dict:
         "weather_name": row["weather_name"],
         "speaker_idle_minutes": row["speaker_idle_minutes"],
         "speaker_volume": row["speaker_volume"],
+        "night_dim": bool(row["night_dim"]),
+        "night_start": row["night_start"],
+        "night_end": row["night_end"],
+        "night_brightness": row["night_brightness"],
+        "day_brightness": row["day_brightness"],
         "updated_at": row["updated_at"],
     }
 
@@ -164,7 +174,7 @@ def status(request: Request, conn: Conn):
     hostname = socket.gethostname()
     return {
         "display_connected": events.display_connected(),
-        "photo_count": len(db.list_photos(conn)),
+        "photo_count": len(db.list_pool(conn)),
         "current_photo_id": db.get_current_photo_id(conn),
         "channel": db.get_settings(conn)["channel"],
         "screen_id": db.get_settings(conn)["screen_id"],

@@ -2,6 +2,7 @@
   "use strict";
 
   var P = typeof Player !== "undefined" ? Player : require("./player.js");
+  var Rows = typeof ShowAll !== "undefined" ? ShowAll : require("./showall.js");
   var send = P.send;
   var getJSON = P.getJSON;
   var holdStep = P.holdStep;
@@ -220,6 +221,7 @@
       li.appendChild(label);
       ul.appendChild(li);
     });
+    Rows.apply(ul, { ticked: function (li) { return li.querySelector("input").checked; } });
     $("playlists-note").textContent = playlists.length ? "Tick the playlists to show on the board." : "No playlists in this Spotify account.";
     renderCount();
   }
@@ -227,6 +229,7 @@
   function notLinkedPlaylists() {
     playlists = [];
     $("playlists").textContent = "";
+    Rows.apply($("playlists"));
     $("playlists-note").textContent = "Sign in to Spotify first";
     $("shown-count").hidden = true;
   }
