@@ -294,37 +294,23 @@ PANEL_OPEN = (
 )
 
 PANEL_CHECK = """(() => {
-  const p = document.getElementById('control-panel');
-  const body = p.querySelector('.cp-body');
   const bad = [];
-  if (p.scrollHeight > p.clientHeight || body.scrollWidth > body.clientWidth ||
-      body.scrollHeight > body.clientHeight) bad.push('the panel overflows');
-  const inside = (r, o) => r.left >= o.left - 1 && r.right <= o.right + 1 &&
-    r.top >= o.top - 1 && r.bottom <= o.bottom + 1;
-  const meet = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 &&
-    a.top < b.bottom - 1 && b.top < a.bottom - 1;
-  const box = body.getBoundingClientRect();
-  const groups = [...body.querySelectorAll('.w95-group')].filter(g => g.getClientRects().length);
-  const name = g => g.querySelector('.w95-legend').textContent;
-  const rects = groups.map(g => g.getBoundingClientRect());
-  groups.forEach((g, i) => {
-    if (!inside(rects[i], box)) bad.push(name(g) + ' leaves the panel');
-    groups.forEach((h, j) => {
-      if (j > i && meet(rects[i], rects[j])) bad.push(name(g) + ' overlaps ' + name(h));
+  document.querySelectorAll('#control-panel .w95-group button, #control-panel .w95-group input')
+    .forEach(el => {
+      if (!el.getClientRects().length || el.closest('.cp-strip')) return;
+      if (el.getBoundingClientRect().height < 47.5)
+        bad.push((el.id || el.className) + ' is under 48px tall');
     });
-    g.querySelectorAll('button, input, ul, .cp-row, .cp-now-line, .cp-now-info, .cp-photo-note')
-      .forEach(el => {
-        if (!el.getClientRects().length || el.parentElement.closest('.cp-strip')) return;
-        const r = el.getBoundingClientRect();
-        if (!inside(r, rects[i])) bad.push((el.id || el.className) + ' leaves ' + name(g));
-        if ((el.tagName === 'BUTTON' || el.tagName === 'INPUT') && r.height < 47.5)
-          bad.push((el.id || el.className) + ' is under 48px tall');
-      });
-  });
   const tops = new Set([...document.querySelectorAll('#cp-screens > li')].map(li => li.offsetTop));
   if (tops.size !== 1) bad.push('Screens is ' + tops.size + ' rows');
   return bad;
 })()"""
+
+
+def layout(cdp: Cdp, root: str) -> list:
+    from tests.chrome import LAYOUT_JS
+
+    return cdp.eval(f"({LAYOUT_JS})({json.dumps(root)})")
 
 
 def open_panel(cdp: Cdp, ready: str, what: str) -> None:
@@ -349,7 +335,7 @@ def check_panel(cdp: Cdp, out: Path, state: str) -> None:
         if img.size != (1024, 600):
             sys.exit(f"{out} is {img.size}, expected 1024x600")
     print(f"wrote {out}")
-    bad = cdp.eval(PANEL_CHECK)
+    bad = layout(cdp, "#control-panel") + cdp.eval(PANEL_CHECK)
     if bad:
         sys.exit(f"Control Panel ({state}) at 1024x600: " + "; ".join(bad))
 
@@ -394,6 +380,9 @@ def shoot_panel(chrome: str, base: str, out: Path, profile: Path, now: dict) -> 
             )
             if over:
                 sys.exit(f"Settings dialog {tab} tab overflows at {width}x{height}")
+            bad = layout(cdp, "#cp-kiosk")
+            if bad:
+                sys.exit(f"Settings dialog {tab} tab at {width}x{height}: " + "; ".join(bad))
             dialog = out.with_name(f"{out.stem}-settings-{tab}.png")
             shot = cdp.call("Page.captureScreenshot", format="png")
             dialog.write_bytes(base64.b64decode(shot["data"]))

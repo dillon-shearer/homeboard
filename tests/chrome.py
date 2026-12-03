@@ -131,6 +131,115 @@ HOOKS = """(() => {
 })();"""
 
 
+LAYOUT_JS = """(rootSel) => {
+  const BOX = '.w95-window, .w95-body, .w95-group, .cp-kiosk-frame, .cp-kiosk-pane, ' +
+    '.tv-card, .tv-up';
+  const ITEM = 'button, input, select, textarea, label, [role=switch]';
+  const LEGEND = '.w95-legend, .tv-card > h2, .tv-up > h3';
+  const root = document.querySelector(rootSel);
+  if (!root) return [rootSel + ' is missing'];
+  const bad = new Set();
+  const shown = el => el.getClientRects().length > 0 &&
+    getComputedStyle(el).visibility !== 'hidden';
+  const scrolls = el => /auto|scroll/.test(getComputedStyle(el).overflowX + ' ' +
+    getComputedStyle(el).overflowY);
+  const ownText = el => [...el.childNodes].filter(n => n.nodeType === 3)
+    .map(n => n.textContent).join('').trim();
+  const name = el => {
+    if (el.id) return el.id;
+    const label = (el.dataset && el.dataset.kind ? el.dataset.kind + ' card' : '') ||
+      [...el.classList].find(c => /^(cp|tv|sp|wx)-/.test(c)) ||
+      [...el.classList].find(c => !c.startsWith('w95-')) || el.classList[0] ||
+      el.tagName.toLowerCase();
+    const text = ownText(el).slice(0, 24);
+    return text ? label + ' "' + text + '"' : label;
+  };
+  const boxOf = el => {
+    const up = el.parentElement && el.parentElement.closest(BOX);
+    return up && root.contains(up) ? up : root;
+  };
+  const inScroller = (el, stop) => {
+    for (let n = el.parentElement; n && n !== stop.parentElement; n = n.parentElement) {
+      if (scrolls(n)) return true;
+    }
+    return false;
+  };
+  const inside = (r, o) => r.left >= o.left - 1 && r.right <= o.right + 1 &&
+    r.top >= o.top - 1 && r.bottom <= o.bottom + 1;
+  const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  const all = [root, ...root.querySelectorAll('*')].filter(shown);
+  const screen = {left: 0, top: 0, right: innerWidth, bottom: innerHeight};
+  const boxes = all.filter(el => el.matches(BOX) || el === root);
+  boxes.forEach(el => {
+    if (!inScroller(el, root) && !inside(el.getBoundingClientRect(), screen))
+      bad.add(name(el) + ' leaves the viewport');
+  });
+  const families = new Map();
+  boxes.filter(el => el !== root).forEach(el => {
+    const up = boxOf(el);
+    if (!families.has(up)) families.set(up, []);
+    families.get(up).push(el);
+  });
+  families.forEach(kids => kids.forEach((a, i) => kids.slice(i + 1).forEach(b => {
+    if (meet(a.getBoundingClientRect(), b.getBoundingClientRect()))
+      bad.add(name(b) + ' overlaps ' + name(a));
+  })));
+  const solid = el => !el.matches(LEGEND) && getComputedStyle(el).position !== 'fixed' &&
+    el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().height > 1;
+  all.forEach(up => {
+    const kids = [...up.children].filter(k => k instanceof HTMLElement && shown(k) && solid(k));
+    kids.forEach((a, i) => kids.slice(i + 1).forEach(b => {
+      if (a.matches(BOX) && b.matches(BOX)) return;
+      if (meet(a.getBoundingClientRect(), b.getBoundingClientRect()))
+        bad.add(name(b) + ' overlaps ' + name(a));
+    }));
+  });
+  all.forEach(el => {
+    if (el === root || el.matches(LEGEND)) return;
+    if (!(el.matches(BOX) || el.matches(ITEM) || ownText(el))) return;
+    const up = boxOf(el);
+    if (inScroller(el, up)) return;
+    if (!inside(el.getBoundingClientRect(), up.getBoundingClientRect()))
+      bad.add(name(el) + ' leaves ' + name(up));
+  });
+  const trimmed = el => {
+    const cs = getComputedStyle(el);
+    return cs.textOverflow === 'ellipsis' || cs.webkitLineClamp !== 'none';
+  };
+  const spills = (el, wide, tall) => {
+    const r = el.getBoundingClientRect();
+    const left = r.left + el.clientLeft, top = r.top + el.clientTop;
+    const out = q => (wide && (q.left < left - 1 || q.right > left + el.clientWidth + 1)) ||
+      (tall && (q.top < top - 1 || q.bottom > top + el.clientHeight + 1));
+    const kids = [...el.querySelectorAll('*')].filter(k => shown(k) && !inScroller(k, el));
+    if (kids.some(k => out(k.getBoundingClientRect()))) return true;
+    return [el, ...kids].some(k => !trimmed(k) && [...k.childNodes].some(n => {
+      if (n.nodeType !== 3 || !n.textContent.trim()) return false;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      return out(range.getBoundingClientRect());
+    }));
+  };
+  all.forEach(el => {
+    if (el.matches('input, select, textarea')) return;
+    if (!el.clientWidth && !el.clientHeight) return;
+    const cs = getComputedStyle(el);
+    const wide = el.scrollWidth > el.clientWidth + 1 && /hidden|clip/.test(cs.overflowX) &&
+      cs.textOverflow !== 'ellipsis';
+    const tall = el.scrollHeight > el.clientHeight + 1 && /hidden|clip/.test(cs.overflowY) &&
+      cs.webkitLineClamp === 'none';
+    if ((wide || tall) && spills(el, wide, tall))
+      bad.add(name(el) + ' is cut off and cannot scroll');
+  });
+  return [...bad];
+}"""
+
+
+def layout_problems(chrome, root_selector):
+    return chrome.eval(f"({LAYOUT_JS})({json.dumps(root_selector)})")
+
+
 def _offline(url):
     raise OSError(f"offline in tests: {url}")
 
