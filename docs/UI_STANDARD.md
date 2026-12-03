@@ -149,7 +149,7 @@ Where it shows today: app/templates/settings.html (the "Speaker" group). Setting
 ### K3
 Phone pages fit 320px wide with no sideways scroll. Board screens fit 1024x600 with no overflow.
 
-Where it shows today: the board layout check, layout_problems in tests/chrome.py (L6), run at 1024x600 by tests/test_control_panel.py, tests/test_kiosk_settings_dialog.py and tests/test_tv_touchscreen.py. Phone at 320px: phone_overflow in tests/chrome.py (no sideways scroll on the page or inside a window), run with touch on by tests/test_screen_window.py (Start, its screen window, About), tests/test_photo_focus.py (Photos and the photo window), tests/test_lists_page.py (Lists and its windows; Calendar), tests/test_settings_sound.py (Settings) and tests/test_sound_page.py (Sound).
+Where it shows today: the board layout check, layout_problems in tests/chrome.py (L6), run at 1024x600 by tests/test_control_panel.py, tests/test_kiosk_settings_dialog.py and tests/test_tv_touchscreen.py. Phone at 320px: phone_overflow in tests/chrome.py (no sideways scroll on the page or inside a window), run with touch on by tests/test_start_screen.py (Start, its screen window, About), tests/test_photo_focus.py (Photos and the photo window), tests/test_calendar_page.py (Calendar, the event and delete windows), tests/test_lists_page.py (Lists and its windows), tests/test_settings_sound.py (Settings) and tests/test_sound_page.py (Sound).
 
 ## Process
 

@@ -2,12 +2,14 @@ import json
 import re
 import shutil
 import subprocess
+from datetime import date
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from tests.chrome import api_at, needs_chrome, phone_overflow
 
 STATIC = Path(__file__).resolve().parent.parent / "app" / "static"
 CALENDAR_JS = STATIC / "calendar.js"
@@ -131,3 +133,25 @@ def test_day_title_and_month_shift():
         {"year": 2027, "month": 1},
         "2026-02-28",
     ]
+
+
+@needs_chrome
+def test_calendar_page_and_windows_fit_320_wide(chrome, server):
+    title = "Supercalifragilisticexpialidocious birthday party at the community hall"
+    with api_at(server) as c:
+        r = c.post(
+            "/api/events",
+            json={"title": title, "date": date.today().isoformat(), "time": "18:30"},
+        )
+        assert r.status_code == 201, r.text
+    chrome.touch(True, 5)
+    chrome.size(320, 800)
+    chrome.send("Page.navigate", {"url": f"{server}/admin/calendar"})
+    chrome.wait("document.querySelectorAll('#day-events .edit').length === 1")
+    assert phone_overflow(chrome) == []
+    chrome.eval("document.querySelector('#day-events .edit').click()")
+    chrome.wait("!document.getElementById('event-dialog').hidden")
+    assert phone_overflow(chrome) == []
+    chrome.eval("document.getElementById('event-delete').click()")
+    chrome.wait("!document.getElementById('delete-dialog').hidden")
+    assert phone_overflow(chrome) == []

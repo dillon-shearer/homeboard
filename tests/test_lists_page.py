@@ -443,7 +443,6 @@ def test_calendar_month_row_stays_on_one_line(chrome, server):
         for r in row["rects"]:
             assert r["right"] <= width and r["right"] <= row["box"], (where, r)
         assert row["scrollW"] <= width, where
-        assert phone_overflow(chrome) == [], where
         year = next(r for r in row["rects"] if r["id"] == "year-select")
         assert year["width"] >= 50, (where, year)
         assert [v for v, _ in row["months"]] == [str(m) for m in range(1, 13)], where

@@ -1,4 +1,5 @@
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -6,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app import auth
 from app.main import create_app
+from tests.chrome import api, needs_chrome, phone_overflow
 
 ROOT = Path(__file__).resolve().parent.parent / "app"
 WIN95 = (ROOT / "static" / "win95.css").read_text()
@@ -164,3 +166,54 @@ def test_screen_rename_and_order_api(client):
     assert client.get("/api/screens").json()[0]["name"] == "Fridge"
     r = client.put("/api/settings", json={"channel": "screen", "screen_id": second})
     assert (r.json()["channel"], r.json()["screen_id"]) == ("screen", second)
+
+
+def _wait(fn, tries=200):
+    out = None
+    for _ in range(tries):
+        out = fn()
+        if out:
+            return out
+        time.sleep(0.05)
+    raise AssertionError("condition never held")
+
+
+@needs_chrome
+def test_start_window_and_about_fit_320_wide(chrome, server):
+    api.post(
+        f"{server}/api/screens", json={"name": "Supercalifragilisticexpialidocious screen name"}
+    )
+    chrome.touch(True, 5)
+    chrome.size(320, 800)
+    chrome.send("Page.navigate", {"url": f"{server}/admin"})
+    _wait(lambda: chrome.eval("document.querySelectorAll('[data-screen-id]').length") > 1)
+    assert phone_overflow(chrome) == []
+    chrome.eval("document.getElementById('screens-edit').click()")
+    assert phone_overflow(chrome) == []
+    chrome.eval("document.querySelector('[data-edit-screen]').children[1].click()")
+    _wait(lambda: chrome.eval("document.querySelectorAll('#screen-layout .cell').length") > 0)
+    assert phone_overflow(chrome) == []
+    chrome.send("Page.navigate", {"url": f"{server}/admin/about"})
+    _wait(lambda: chrome.eval("(document.getElementById('version') || {}).textContent"))
+    assert phone_overflow(chrome) == []
+
+
+@needs_chrome
+def test_start_polls_status_once_and_not_while_hidden(chrome, server):
+    chrome.size(412, 900)
+    chrome.send("Page.navigate", {"url": f"{server}/admin"})
+    polls = "performance.getEntriesByType('resource').filter(e => e.name.endsWith('/api/status')).length"
+    _wait(
+        lambda: chrome.eval("document.getElementById('photo-count').textContent !== 'Loading...'")
+    )
+    _wait(lambda: chrome.eval("window.__inflight === 0"))
+    before = chrome.eval(polls)
+    chrome.run("__test.tick(10000)")
+    _wait(lambda: chrome.eval("window.__inflight === 0"))
+    once = chrome.eval(polls) - before
+    chrome.eval(
+        "Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true})"
+    )
+    chrome.run("__test.tick(10000)")
+    hidden = chrome.eval(polls) - before - once
+    assert before == 1 and once == 1 and hidden == 0

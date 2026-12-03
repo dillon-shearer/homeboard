@@ -1,7 +1,7 @@
 import json
 import time
 
-from tests.chrome import api, needs_chrome, phone_overflow
+from tests.chrome import api, needs_chrome
 
 
 def _wait(fn, tries=200):
@@ -198,44 +198,3 @@ def test_phone_screen_window_adds_spotify_with_all_sizes(chrome, server):
     _wait(lambda: _widgets(server, "Tunes") == [("spotify", 0, 0, 2, 2)])
     _wait(lambda: chrome.eval(f"{q}('#screen-layout .cell.on').textContent") == "Spotify")
     assert chrome.eval(sizes) == ["2x2", "2x1", "1x2", "1x1"]
-
-
-@needs_chrome
-def test_start_window_and_about_fit_320_wide(chrome, server):
-    api.post(
-        f"{server}/api/screens", json={"name": "Supercalifragilisticexpialidocious screen name"}
-    )
-    chrome.touch(True, 5)
-    chrome.size(320, 800)
-    chrome.send("Page.navigate", {"url": f"{server}/admin"})
-    _wait(lambda: chrome.eval("document.querySelectorAll('[data-screen-id]').length") > 1)
-    assert phone_overflow(chrome) == []
-    chrome.eval("document.getElementById('screens-edit').click()")
-    assert phone_overflow(chrome) == []
-    chrome.eval("document.querySelector('[data-edit-screen]').children[1].click()")
-    _wait(lambda: chrome.eval("document.querySelectorAll('#screen-layout .cell').length") > 0)
-    assert phone_overflow(chrome) == []
-    chrome.send("Page.navigate", {"url": f"{server}/admin/about"})
-    _wait(lambda: chrome.eval("(document.getElementById('version') || {}).textContent"))
-    assert phone_overflow(chrome) == []
-
-
-@needs_chrome
-def test_start_polls_status_once_and_not_while_hidden(chrome, server):
-    chrome.size(412, 900)
-    chrome.send("Page.navigate", {"url": f"{server}/admin"})
-    polls = "performance.getEntriesByType('resource').filter(e => e.name.endsWith('/api/status')).length"
-    _wait(
-        lambda: chrome.eval("document.getElementById('photo-count').textContent !== 'Loading...'")
-    )
-    _wait(lambda: chrome.eval("window.__inflight === 0"))
-    before = chrome.eval(polls)
-    chrome.run("__test.tick(10000)")
-    _wait(lambda: chrome.eval("window.__inflight === 0"))
-    once = chrome.eval(polls) - before
-    chrome.eval(
-        "Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true})"
-    )
-    chrome.run("__test.tick(10000)")
-    hidden = chrome.eval(polls) - before - once
-    assert before == 1 and once == 1 and hidden == 0
