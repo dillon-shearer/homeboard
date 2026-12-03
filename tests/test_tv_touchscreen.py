@@ -24,6 +24,7 @@ MEASURE = """JSON.stringify((() => {
       !document.querySelector('#screen .tv-card[data-kind="weather"]:not(:has(.wx-temp))'),
     li: px(shown('.tv-card li').filter(n => !n.closest('.tv-lists.condensed'))),
     condensed: px(shown('.tv-lists.condensed li')),
+    small: px(shown('.tv-card li small, .tv-card .more:not(.ev), .wx-hint, .wx-asof')),
     h2: px(shown('.tv-card h2')),
     day: px(shown('.tv-cal-day li, .tv-up li')),
     msg: px(shown('.tv-msg')),
@@ -260,7 +261,8 @@ def test_tv_is_readable_and_tappable_at_1024x600(server, tmp_path):  # noqa: F81
             assert out["lists"] == [], (screen["name"], out["lists"])
             assert all(size >= 18 for size in out["li"]), (screen["name"], out["li"])
             assert all(size >= 18 for size in out["day"] + out["msg"]), screen["name"]
-            assert all(size >= 16 for size in out["condensed"]), (screen["name"], out["condensed"])
+            assert all(size >= 18 for size in out["condensed"]), (screen["name"], out["condensed"])
+            assert all(size >= 18 for size in out["small"]), (screen["name"], out["small"])
             assert all(size >= 22 for size in out["h2"]), (screen["name"], out["h2"])
             assert all(size >= 16 for size in out["num"]), screen["name"]
             assert all(size >= 18 for size in out["wd"]), screen["name"]

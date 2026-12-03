@@ -461,7 +461,7 @@ def test_caption_never_runs_under_clock_date_or_cover(chrome, server, monkeypatc
                         lambda o, cap=cap, other=other, size=size: (
                             o["cell"] == f"cell-{cap}"
                             and o["clockCell"] == o["dateCell"] == f"cell-{other}"
-                            and o["size"] == f"{size}vh"
+                            and o["size"] == f"{max(size, 3)}vh"
                         ),
                     )
                     box = o["caption"]
@@ -471,7 +471,7 @@ def test_caption_never_runs_under_clock_date_or_cover(chrome, server, monkeypatc
                         if not o[name]["hidden"]:
                             assert _apart(box, o[name]), (want, name, o)
                     assert o["lines"] <= 3, (want, o)
-                    set_px = size * h / 100
+                    set_px = max(size, 3) * h / 100
                     assert o["font"] >= min(set_px, max(0.6 * set_px, 0.03 * h)) - 0.5, (want, o)
     api.put(
         f"{server}/api/settings",

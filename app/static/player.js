@@ -24,6 +24,7 @@
   var EDGE_STEP_PX = 8;
   var EDGE_EVERY_MS = 16;
   var GRIP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zM4 11h16v2H4zM4 16h16v2H4z"/></svg>';
+  var STEADY_MS = 10000;
   var X_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l6 6 6-6 2 2-6 6 6 6-2 2-6-6-6 6-2-2 6-6-6-6z"/></svg>';
   var trustedAt = 0;
 
@@ -351,6 +352,12 @@
     };
   }
 
+  function formatClock(d) {
+    var h = d.getHours() % 12 || 12;
+    var m = String(d.getMinutes()).padStart(2, "0");
+    return h + ":" + m + " " + (d.getHours() < 12 ? "am" : "pm");
+  }
+
   function formatMs(ms) {
     var s = Math.max(0, Math.floor((ms || 0) / 1000));
     return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
@@ -676,11 +683,16 @@
         retry();
         return;
       }
-      es.onopen = function () { backoff = 1; };
+      var steady = null;
+      es.onopen = function () {
+        clearTimeout(steady);
+        steady = setTimeout(function () { backoff = 1; }, STEADY_MS);
+      };
       Object.keys(on).forEach(function (name) {
         [].concat(on[name]).forEach(function (fn) { es.addEventListener(name, fn); });
       });
       es.onerror = function () {
+        clearTimeout(steady);
         es.close();
         retry();
       };
@@ -730,6 +742,7 @@
     seekMs: seekMs,
     seekValue: seekValue,
     SEEK_STEPS: SEEK_STEPS,
+    formatClock: formatClock,
     formatMs: formatMs,
     progressAt: progressAt,
     nextPollMs: nextPollMs,

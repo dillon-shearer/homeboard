@@ -4,6 +4,7 @@
   var C = root.Calendar || require("./calendar_util.js");
   var P = root.Player || require("./player.js");
   var formatMs = P.formatMs;
+  var formatClock = P.formatClock;
   var progressAt = P.progressAt;
   var staleText = P.staleText;
   var deviceText = P.deviceText;
@@ -43,6 +44,9 @@
   var IDLE_TEXT = "Nothing playing";
   var NO_PLAYLISTS_TEXT = "Pick playlists on your phone: Settings.";
   var SPEAKER_DOWN_TEXT = "Could not reach the speaker";
+  var LOAD_RETRY_MS = 30000;
+  var LIST_NOTE_MS = 3000;
+  var LIST_FAIL_TEXT = "Could not save that. Try again.";
 
   function placement(widget) {
     return {
@@ -102,12 +106,6 @@
 
   function isFull(widget) {
     return widget.w === 2 && widget.h === 2;
-  }
-
-  function formatClock(d) {
-    var h = d.getHours() % 12 || 12;
-    var m = String(d.getMinutes()).padStart(2, "0");
-    return h + ":" + m + " " + (d.getHours() < 12 ? "am" : "pm");
   }
 
   function formatDate(d) {
@@ -649,6 +647,17 @@
     open.forEach(function (l, i) { keepScroll(grid.children[i].querySelector("ul"), l, scroll); });
   }
 
+  function listNote(card, text) {
+    var old = card.querySelector(":scope > .tv-note");
+    if (!text) {
+      if (old) card.removeChild(old);
+    } else if (old) {
+      old.textContent = text;
+    } else {
+      card.appendChild(el("p", "sp-msg tv-note", text));
+    }
+  }
+
   function keepScroll(ul, list, scroll) {
     ul.setAttribute("data-list", list.id);
     if (scroll[list.id]) ul.scrollTop = scroll[list.id];
@@ -662,9 +671,12 @@
 
   function renderWeather(card, widget, ctx) {
     var old = card.querySelector(".tv-wx");
-    if (old) card.removeChild(old);
     var w = ctx.weather;
+    var sig = JSON.stringify([sizeOf(widget), ctx.today, w || null]);
+    if (old && old.getAttribute("data-sig") === sig) return;
+    if (old) card.removeChild(old);
     var wx = el("div", "tv-wx");
+    wx.setAttribute("data-sig", sig);
     card.appendChild(wx);
     if (!w || !w.ok) {
       wx.classList.add("none");
@@ -1032,12 +1044,15 @@
       },
       update: function (card, widget, ctx) {
         var old = card.querySelector(".tv-cal, .tv-cal-day, .tv-week");
-        if (old) card.removeChild(old);
         var size = sizeOf(widget);
+        var sig = JSON.stringify([size, ctx.today, ctx.events || [], innerWidth, innerHeight]);
+        if (old && old.getAttribute("data-sig") === sig) return;
+        if (old) card.removeChild(old);
         if (size === "2x2") renderMonth(card, ctx);
         else if (size === "2x1") renderWeek(card, ctx);
         else if (size === "1x1") renderOne(card, ctx);
         else renderDay(card, ctx);
+        card.querySelector(".tv-cal, .tv-cal-day, .tv-week").setAttribute("data-sig", sig);
       },
       title: function (widget, ctx) {
         var size = sizeOf(widget);
@@ -1051,7 +1066,10 @@
       mount: function (card, widget, ctx) {
         WIDGETS.lists.update(card, widget, ctx);
       },
-      update: renderLists,
+      update: function (card, widget, ctx) {
+        renderLists(card, widget, ctx);
+        listNote(card, ctx.listNote);
+      },
       title: function (widget, ctx) {
         if (sizeOf(widget) !== "1x1") return "Lists";
         var one = shownLists(ctx.lists, widget)[0];
@@ -1148,6 +1166,9 @@
   var state = { screens: [], settings: null, data: {}, failed: {} };
   var builtKey = null;
   var loadSeq = 0;
+  var loadRetry = null;
+  var listFail = null;
+  var listFailTimer = null;
   var touchFrom = null;
   var lastSwipe = 0;
   var drag = null;
@@ -1231,6 +1252,7 @@
         queueHeld: queueEdit.dragging(),
         removed: queueEdit.removed(),
       },
+      listNote: listFail,
       now: now,
       today: C.localToday(now),
     };
@@ -1510,8 +1532,15 @@
     return "/api/" + key;
   }
 
+  function retryLoad(seq) {
+    if (seq !== loadSeq) return;
+    clearTimeout(loadRetry);
+    loadRetry = setTimeout(load, LOAD_RETRY_MS);
+  }
+
   function load() {
     var seq = ++loadSeq;
+    clearTimeout(loadRetry);
     return Promise.all([getJSON("/api/settings"), getJSON("/api/screens")]).then(function (res) {
       var keys = needs(res[1]);
       return Promise.all(keys.map(function (key) {
@@ -1530,8 +1559,11 @@
           else state.data[p.key] = p.data;
         });
         render();
+        if (Object.keys(state.failed).length) retryLoad(seq);
       });
-    }).catch(function () {});
+    }).catch(function () {
+      retryLoad(seq);
+    });
   }
 
   function connect() {
@@ -1558,6 +1590,17 @@
     setTimeout(atMidnight, msToMidnight(new Date()));
   }
 
+  function listFailed() {
+    listFail = LIST_FAIL_TEXT;
+    clearTimeout(listFailTimer);
+    listFailTimer = setTimeout(function () {
+      listFail = null;
+      render();
+    }, LIST_NOTE_MS);
+    render();
+    load();
+  }
+
   function setOpen(id, open) {
     (state.data.lists || []).forEach(function (l) {
       if (l.id === id) l.tv_open = open;
@@ -1569,7 +1612,7 @@
       body: JSON.stringify({ tv_open: open }),
     }).then(function (r) {
       if (!r.ok) throw new Error(r.status);
-    }).catch(load);
+    }).catch(listFailed);
   }
 
   function setDone(id, done) {
@@ -1585,7 +1628,7 @@
       body: JSON.stringify({ done: done }),
     }).then(function (r) {
       if (!r.ok) throw new Error(r.status);
-    }).catch(load);
+    }).catch(listFailed);
   }
 
   function openDay(date) {
