@@ -16,7 +16,7 @@ TOKEN_URL = "https://accounts.spotify.com/api/token"
 API_URL = "https://api.spotify.com/v1"
 CALLBACK_PATH = "/api/spotify/callback"
 SCOPES = (
-    "user-read-playback-state user-modify-playback-state "
+    "user-read-playback-state user-read-currently-playing user-modify-playback-state "
     "playlist-read-private playlist-read-collaborative"
 )
 DEVICE_NAME = "Home Board"
@@ -37,6 +37,7 @@ RESTART_WAIT_S = 20
 RESTART_EVERY_S = 300
 RESTART_TIMEOUT_S = 20
 REPEAT_MODES = {"off": "off", "context": "all", "track": "one"}
+QUEUE_SCOPE = "user-read-currently-playing"
 
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
@@ -241,6 +242,7 @@ def _token_call(form: dict) -> dict:
 def _keep_token(data: dict) -> str:
     _token["access"] = data["access_token"]
     _token["expires"] = _clock() + int(data.get("expires_in", 3600))
+    _token["scope"] = data.get("scope")
     return _token["access"]
 
 
@@ -432,8 +434,18 @@ def _empty(stale=False) -> dict:
         "device": None,
         "shuffle": None,
         "repeat": None,
+        "playlist": None,
         "stale": stale,
     }
+
+
+def _playlist(context) -> dict | None:
+    if not isinstance(context, dict) or context.get("type") != "playlist":
+        return None
+    uri = context.get("uri") or ""
+    if not uri.startswith("spotify:playlist:") or not uri.removeprefix("spotify:playlist:"):
+        return None
+    return {"id": uri.removeprefix("spotify:playlist:"), "name": None}
 
 
 def _shape(data) -> dict:
@@ -456,6 +468,7 @@ def _shape(data) -> dict:
         "device": device.get("name"),
         "shuffle": bool(data.get("shuffle_state")),
         "repeat": REPEAT_MODES.get(data.get("repeat_state"), "off"),
+        "playlist": _playlist(data.get("context")),
         "stale": False,
     }
 
@@ -492,7 +505,7 @@ def _reason(error) -> str:
 
 def _seen(now) -> tuple:
     now = now or {}
-    return tuple(
+    return (*tuple(
         now.get(k)
         for k in (
             "track",
@@ -505,7 +518,7 @@ def _seen(now) -> tuple:
             "shuffle",
             "repeat",
         )
-    )
+    ), (now.get("playlist") or {}).get("id"))
 
 
 def seen_now() -> tuple:
@@ -570,6 +583,35 @@ def _settle_check(job) -> bool:
         job["last"] = seen
         job["publish"]("spotify_changed")
     return True
+
+
+def _queue_item(item) -> dict | None:
+    if not isinstance(item, dict):
+        return None
+    artists = item.get("artists") or []
+    cover = _largest((item.get("album") or {}).get("images"))
+    if cover is None:
+        cover = _largest(item.get("images")) or _largest((item.get("show") or {}).get("images"))
+    return {
+        "uri": item.get("uri"),
+        "title": item.get("name"),
+        "artist": ", ".join(a["name"] for a in artists if a and a.get("name")) or None,
+        "cover": cover,
+        "duration_ms": item.get("duration_ms"),
+    }
+
+
+def queue(data_dir) -> dict:
+    access_token(data_dir)
+    scope = _token.get("scope")
+    if isinstance(scope, str) and QUEUE_SCOPE not in scope.split():
+        return {"linked": True, "needs_signin": True, "songs": []}
+    data = api(data_dir, "GET", "/me/player/queue") or {}
+    now = _queue_item(data.get("currently_playing"))
+    if now is not None:
+        now.pop("duration_ms")
+    songs = [s for s in map(_queue_item, data.get("queue") or []) if s is not None]
+    return {"linked": True, "now": now, "songs": songs}
 
 
 def profile(data_dir) -> dict:

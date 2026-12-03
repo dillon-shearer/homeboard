@@ -16,6 +16,7 @@
 
   var linked = null;
   var displayName = null;
+  var needsSignin = false;
   var shownIds = {};
   var playlists = [];
   var idle = null;
@@ -46,13 +47,31 @@
       linked = false;
       $("spotify-state").textContent = "Not linked";
     }
-    $("spotify-login").hidden = s.linked || s.reason === "no credentials";
     $("spotify-unlink").hidden = !s.linked;
-    if (!linked) displayName = null;
+    if (!linked) {
+      displayName = null;
+      needsSignin = false;
+    }
+    renderSignin(s.reason === "no credentials");
     if (was !== linked) {
       loadPlaylists();
-      if (linked) loadProfile();
+      if (linked) {
+        loadProfile();
+        loadScope();
+      }
     }
+  }
+
+  function renderSignin(noCreds) {
+    $("spotify-login").hidden = noCreds || (linked && !needsSignin);
+    $("spotify-resign").hidden = !(linked && needsSignin);
+  }
+
+  function loadScope() {
+    return getJSON("/api/spotify/queue").then(function (q) {
+      needsSignin = !!(linked && q && q.needs_signin);
+      renderSignin(false);
+    }).catch(function () {});
   }
 
   function loadProfile() {

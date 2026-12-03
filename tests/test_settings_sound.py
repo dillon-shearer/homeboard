@@ -23,7 +23,9 @@ def client(tmp_path):
         yield c
 
 
-def _fake(monkeypatch, linked=True, helper_status=200, reason="not linked", rows=PLAYLISTS):
+def _fake(
+    monkeypatch, linked=True, helper_status=200, reason="not linked", rows=PLAYLISTS, resign=False
+):
     def now(data_dir):
         if not linked:
             raise spotify.NotLinked(reason)
@@ -39,7 +41,13 @@ def _fake(monkeypatch, linked=True, helper_status=200, reason="not linked", rows
             return JSONResponse({"detail": "helper down"}, status_code=503)
         return JSONResponse({"speaker": {"connected": True, "name": "Soundbar"}})
 
+    def queue(data_dir):
+        if resign:
+            return {"linked": True, "needs_signin": True, "songs": []}
+        return {"linked": True, "now": None, "songs": []}
+
     monkeypatch.setattr(spotify, "now_playing", now)
+    monkeypatch.setattr(spotify, "queue", queue)
     monkeypatch.setattr(spotify, "playlists", lists)
     monkeypatch.setattr(routes_sound, "helper", helper)
 
@@ -280,3 +288,17 @@ def test_settings_has_no_warning_far_from_expiry(chrome, server, monkeypatch):
         "(document.getElementById('speaker-state').textContent)",
     )
     assert chrome.eval("document.getElementById('soloist-warning').hidden") is True
+
+
+@needs_chrome
+def test_sign_in_without_queue_scope_asks_to_sign_in_again(chrome, server, monkeypatch):
+    _fake(monkeypatch, resign=True)
+    _open(chrome, server)
+    line = _wait(
+        chrome,
+        "(e => !e.hidden && e.textContent)(document.getElementById('spotify-resign'))",
+    )
+    login = chrome.eval("document.getElementById('spotify-login').hidden")
+    assert line == "Sign in to Spotify again to show the queue."
+    assert login is False
+    assert chrome.eval("window.__errors") == []
