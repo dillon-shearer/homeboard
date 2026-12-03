@@ -167,6 +167,10 @@ def list_pool(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     ).fetchall()
 
 
+def pool_count(conn: sqlite3.Connection) -> int:
+    return conn.execute("SELECT COUNT(*) FROM photos p" + _POOL_WHERE).fetchone()[0]
+
+
 def photo_collection_ids(conn: sqlite3.Connection, photo_ids=None) -> dict[int, list[int]]:
     sql = (
         "SELECT pc.photo_id, pc.collection_id FROM photo_collections pc"
@@ -418,12 +422,6 @@ def update_settings(conn: sqlite3.Connection, **fields) -> sqlite3.Row:
     for k in ("night_start", "night_end"):
         if k in fields and not (isinstance(fields[k], str) and CLOCK_TIME.fullmatch(fields[k])):
             raise ValueError(f"{k} must be a time as HH:MM")
-    if "night_start" in fields or "night_end" in fields:
-        current = get_settings(conn)
-        start = fields.get("night_start", current["night_start"])
-        end = fields.get("night_end", current["night_end"])
-        if start == end:
-            raise ValueError("night_start and night_end must differ")
     if any(k in fields for k in NIGHT_FIELDS):
         fields["night_dim_last"] = None
     if "speaker_idle_minutes" in fields:
@@ -434,8 +432,6 @@ def update_settings(conn: sqlite3.Connection, **fields) -> sqlite3.Row:
         v = fields["speaker_volume"]
         if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 100:
             raise ValueError("speaker_volume must be an integer from 0 to 100")
-    if "screen_id" in fields:
-        fields["screen_id"] = _check_screen_id(conn, fields["screen_id"])
     if "weather_location" in fields:
         v = fields["weather_location"]
         if not isinstance(v, str):
@@ -457,14 +453,37 @@ def update_settings(conn: sqlite3.Connection, **fields) -> sqlite3.Row:
             fields[k] = int(fields[k])
     fields["updated_at"] = _now()
     sets = ", ".join(f"{k} = ?" for k in fields)
-    with conn:
+    with _write_lock(conn):
+        if "night_start" in fields or "night_end" in fields:
+            current = get_settings(conn)
+            start = fields.get("night_start", current["night_start"])
+            end = fields.get("night_end", current["night_end"])
+            if start == end:
+                raise ValueError("night_start and night_end must differ")
+        if "screen_id" in fields:
+            fields["screen_id"] = _check_screen_id(conn, fields["screen_id"])
         conn.execute(f"UPDATE settings SET {sets} WHERE id = 1", tuple(fields.values()))
     return get_settings(conn)
 
 
-def set_night_dim_last(conn: sqlite3.Connection, stamp: str) -> None:
+def apply_night_level(conn: sqlite3.Connection, seen: sqlite3.Row, level: int, stamp: str) -> bool:
     with conn:
-        conn.execute("UPDATE settings SET night_dim_last = ? WHERE id = 1", (stamp,))
+        cur = conn.execute(
+            "UPDATE settings SET brightness = ?, night_dim_last = ?, updated_at = ?"
+            " WHERE id = 1 AND night_dim = 1 AND night_start = ? AND night_end = ?"
+            " AND night_brightness = ? AND day_brightness = ? AND night_dim_last IS ?",
+            (
+                level,
+                stamp,
+                _now(),
+                seen["night_start"],
+                seen["night_end"],
+                seen["night_brightness"],
+                seen["day_brightness"],
+                seen["night_dim_last"],
+            ),
+        )
+    return cur.rowcount == 1
 
 
 def set_weather_place(conn: sqlite3.Connection, location: str, lat, lon, name) -> bool:
@@ -601,15 +620,16 @@ def update_screen(conn: sqlite3.Connection, id: int, name=_UNSET) -> sqlite3.Row
 
 
 def delete_screen(conn: sqlite3.Connection, id: int) -> sqlite3.Row | None:
-    row = get_screen(conn, id)
-    if row is not None:
+    with _write_lock(conn):
+        row = get_screen(conn, id)
+        if row is None:
+            return None
         s = get_settings(conn)
         showing = s["screen_id"] if s["screen_id"] is not None else list_screens(conn)[0]["id"]
-        with conn:
-            if s["channel"] == "screen" and showing == id:
-                conn.execute("UPDATE settings SET channel = 'photos' WHERE id = 1")
-            conn.execute("UPDATE settings SET screen_id = NULL WHERE screen_id = ?", (id,))
-            conn.execute("DELETE FROM tv_screens WHERE id = ?", (id,))
+        if s["channel"] == "screen" and showing == id:
+            conn.execute("UPDATE settings SET channel = 'photos' WHERE id = 1")
+        conn.execute("UPDATE settings SET screen_id = NULL WHERE screen_id = ?", (id,))
+        conn.execute("DELETE FROM tv_screens WHERE id = ?", (id,))
     return row
 
 
@@ -853,13 +873,22 @@ def clear_done(conn: sqlite3.Connection, list_id: int) -> int:
 
 
 def _check_date(value) -> str:
-    return date.fromisoformat(value).isoformat()
+    try:
+        return date.fromisoformat(value).isoformat()
+    except (TypeError, ValueError):
+        raise ValueError("date must be YYYY-MM-DD") from None
 
 
 def _check_time(value) -> str | None:
     if value is None:
         return None
-    return time.fromisoformat(value).isoformat(timespec="minutes")
+    try:
+        at = time.fromisoformat(value)
+    except (TypeError, ValueError):
+        at = None
+    if at is None or at.tzinfo is not None:
+        raise ValueError("time must be HH:MM")
+    return at.isoformat(timespec="minutes")
 
 
 def _check_repeat(repeat) -> str:

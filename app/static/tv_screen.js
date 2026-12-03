@@ -744,14 +744,6 @@
     return spotButton("here", "Play here", "play", "Play here");
   }
 
-  function transport(kind) {
-    var row = el("div", "sp-transport");
-    row.appendChild(spotButton("previous", "Previous", "previous"));
-    row.appendChild(toggleButton(kind));
-    row.appendChild(spotButton("next", "Next", "next"));
-    return row;
-  }
-
   function wordTransport(kind) {
     var row = el("div", "sp-transport");
     row.appendChild(spotButton("previous", "Previous", null, "Back"));
@@ -925,7 +917,7 @@
       head.appendChild(el("div", "sp-track", live ? now.track : IDLE_TEXT));
       if (live && now.artist) head.appendChild(el("div", "sp-artist", now.artist));
       if (device) head.appendChild(el("div", "sp-device", device));
-      var row = live ? controls.appendChild(transport(kind)) : null;
+      var row = live ? controls.appendChild(wordTransport(kind)) : null;
       if (here) (row || controls.appendChild(el("div", "sp-transport"))).appendChild(playHere());
       box.appendChild(info);
     }

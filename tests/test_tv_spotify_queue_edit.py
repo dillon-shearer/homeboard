@@ -60,7 +60,7 @@ class Edits:
                 raise spotify.SpotifyError(self.fail[name], "nope")
             songs = list(self.fake.queue["songs"])
             if name == "move":
-                uri, start, to = args
+                _uri, start, to = args
                 songs.insert(to, songs.pop(start))
             elif name == "remove":
                 self.undo_song = (args[1], songs.pop(args[1]))
@@ -139,7 +139,11 @@ def test_drag_handle_moves_a_song_at_once_and_goes_back_on_failure(chrome, serve
     assert still is True and kept["album"] == "Abbey Road" and kept["held"]
     assert moved["texts"] == [_text(SP_QUEUE[i]) for i in (2, 0, 1)]
     assert sent == [
-        {"method": "POST", "url": "/api/spotify/queue/move", "body": {"uri": "u3", "from": 2, "to": 0}}
+        {
+            "method": "POST",
+            "url": "/api/spotify/queue/move",
+            "body": {"uri": "u3", "from": 2, "to": 0},
+        }
     ]
     assert failed["texts"] == moved["texts"]
     assert errors == []
@@ -214,7 +218,7 @@ def test_x_removes_with_undo_and_a_tap_jumps(chrome, server, fake, edits):  # no
         chrome.eval(f"document.querySelector('.sp-queue [data-sp=\\\"{action}\\\"]').click()")
         word = "remove" if name == "remove" else "play"
         text = f"Could not {word} the song. Try again."
-        failed = _queue(chrome, lambda o: o["msg"] == text and len(o["texts"]) == 3)
+        failed = _queue(chrome, lambda o, text=text: o["msg"] == text and len(o["texts"]) == 3)
         assert failed["texts"] == [_text(s) for s in SP_QUEUE] and not failed["undo"]
     assert first["msg"] is None
     assert gone["texts"] == [_text(SP_QUEUE[1]), _text(SP_QUEUE[2])]
@@ -250,7 +254,9 @@ def test_handle_touch_in_the_kiosk_does_not_swipe_or_open_the_panel(chrome, serv
     chrome.wait(KIOSK_READY)
     first = _queue(chrome, lambda o: len(o["texts"]) == 3, FRAME)
     grip = first["grips"][0]
-    chrome.wait(f"document.elementFromPoint({grip[0]}, {grip[1]}) === document.getElementById('channel')")
+    chrome.wait(
+        f"document.elementFromPoint({grip[0]}, {grip[1]}) === document.getElementById('channel')"
+    )
     _drag(chrome, grip, _path(grip, (grip[0] - 400, grip[1] + 10), 8))
     sideways = _queue(chrome, lambda o: o["held"], FRAME)
     swiped = chrome.eval(TV_STILL)

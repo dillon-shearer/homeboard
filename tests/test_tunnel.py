@@ -149,6 +149,35 @@ def test_repeated_wrong_guesses_are_blocked(client):
     assert login(client, "letmein", **{"CF-Connecting-IP": "198.51.100.7"}).status_code == 303
 
 
+def test_parallel_wrong_guesses_cannot_pass_the_limit(client, monkeypatch):
+    checked = []
+    release = threading.Event()
+    real = auth.check_password
+
+    def slow(password, stored):
+        checked.append(password)
+        release.wait(10)
+        return real(password, stored)
+
+    monkeypatch.setattr(auth, "check_password", slow)
+    n = auth.FAILS_PER_CLIENT + 3
+    codes = []
+    threads = [
+        threading.Thread(target=lambda: codes.append(login(client, "nope").status_code))
+        for _ in range(n)
+    ]
+    for t in threads:
+        t.start()
+    deadline = time.monotonic() + 10
+    while len(checked) + codes.count(429) < n:
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    release.set()
+    for t in threads:
+        t.join(10)
+    assert sorted(codes) == [401] * auth.FAILS_PER_CLIENT + [429] * 3
+
+
 def test_no_password_file_refuses_everything(tmp_path, monkeypatch):
     monkeypatch.setenv("HOMEBOARD_PASSWORD_FILE", str(tmp_path / "missing"))
     with TestClient(create_app(tmp_path / "data")) as c:

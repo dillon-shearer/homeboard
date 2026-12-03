@@ -1,3 +1,4 @@
+import http.client
 import json
 from datetime import timedelta
 
@@ -161,6 +162,15 @@ def test_failed_fetch_serves_cache_with_stale_flag(client, upstream, monkeypatch
     body = client.get("/api/weather").json()
     assert body["ok"] is True and body["stale"] is True
     assert body["fetched_at"] == first["fetched_at"]
+
+
+def test_cut_off_reply_serves_cache(client, upstream, monkeypatch):
+    first = client.get("/api/weather").json()
+    upstream.forecast = http.client.IncompleteRead(b"{")
+    _later(monkeypatch, 60)
+    r = client.get("/api/weather")
+    assert r.status_code == 200
+    assert r.json()["ok"] is True and r.json()["fetched_at"] == first["fetched_at"]
 
 
 def test_no_cache_and_failed_fetch(client, upstream):

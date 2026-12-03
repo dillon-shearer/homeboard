@@ -117,7 +117,7 @@ def create_app(data_dir=None) -> FastAPI:
     def index(request: Request):
         conn = db.connect(app.state.db_path)
         try:
-            empty = not db.list_pool(conn)
+            empty = not db.pool_count(conn)
         finally:
             conn.close()
         context = {"empty": empty}
