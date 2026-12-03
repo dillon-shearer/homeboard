@@ -917,8 +917,8 @@
       head.appendChild(el("div", "sp-track", live ? now.track : IDLE_TEXT));
       if (live && now.artist) head.appendChild(el("div", "sp-artist", now.artist));
       if (device) head.appendChild(el("div", "sp-device", device));
-      if (live) controls.appendChild(wordTransport(kind));
-      if (here) controls.appendChild(el("div", "sp-transport")).appendChild(playHere());
+      var row = live ? controls.appendChild(wordTransport(kind)) : null;
+      if (here) (row || controls.appendChild(el("div", "sp-transport"))).appendChild(playHere());
       box.appendChild(info);
     }
     var msg = sp.note || staleText(now);

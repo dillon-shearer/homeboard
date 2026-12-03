@@ -894,6 +894,20 @@ body.tv {
   min-height: 0;
 }
 
+.sp-wide:has(> .sp-msg) .sp-cover {
+  width: 22vh;
+  height: 22vh;
+}
+
+.sp-tall:has(> .sp-msg) .sp-cover {
+  width: 26vh;
+  height: 26vh;
+}
+
+.sp-wide:has(> .sp-msg) .sp-track {
+  -webkit-line-clamp: 1;
+}
+
 .sp-cover img {
   display: block;
   width: 100%;
@@ -902,7 +916,7 @@ body.tv {
 }
 
 .sp-cover.none > svg,
-.sp-thumb.none svg {
+.sp-thumb.none > svg {
   width: 50%;
   height: 50%;
   opacity: 0.45;
@@ -972,10 +986,6 @@ body.tv {
 .sp-wide .sp-transport {
   flex: 3;
   min-width: 0;
-}
-
-.sp-wide .sp-transport + .sp-transport {
-  flex: 1.4;
 }
 
 .sp-tall .sp-info,
@@ -1342,15 +1352,6 @@ body.tv {
   position: static;
   grid-column: 1 / -1;
   justify-self: stretch;
-}
-
-.sp-wide:has(> .sp-msg) .sp-cover {
-  width: 23vh;
-  height: 23vh;
-}
-
-.sp-wide:has(> .sp-msg) .sp-track {
-  -webkit-line-clamp: 1;
 }
 
 .sp-undo-line {
