@@ -386,6 +386,7 @@
       var mine = { now: shown, uri: song.uri, at: Date.now(), until: Infinity,
         ignore: (held ? held.ignore : []).concat([track(before)]) };
       held = mine;
+      pending = null;
       o.set(shown);
       return request().then(function (ok) {
         if (held !== mine) return ok;
@@ -401,10 +402,13 @@
 
     function start(key, request) {
       var mine = pending = { key: key, answered: false };
+      var prior = held;
+      held = null;
       o.render();
       return request().then(function (ok) {
         if (pending !== mine) return ok;
         if (!ok) {
+          if (!held && prior && Date.now() <= prior.until) held = prior;
           pending = null;
           o.render();
           return false;
@@ -439,14 +443,16 @@
         return n;
       }
       var h = held.now;
+      var cur = o.now();
+      var live = cur && track(cur) === track(h);
       return Object.assign({}, n, {
         track: h.track,
         artist: h.artist,
         album: h.album,
         cover: h.cover,
         duration_ms: h.duration_ms,
-        playing: h.playing,
-        progress_ms: progressAt(h, Date.now() - held.at),
+        playing: live ? cur.playing : h.playing,
+        progress_ms: live ? progressAt(cur, since()) : progressAt(h, Date.now() - held.at),
       });
     }
 

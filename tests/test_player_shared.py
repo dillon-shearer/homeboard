@@ -565,6 +565,32 @@ const blind = t.next(r.request);
 out.blind = [n.track, t.pressed(), t.starting()];
 r.answer(true);
 await blind;
+list = { songs: [{ uri: "u3", title: "Three", artist: "D", duration_ms: 90000 }] };
+n = old;
+r = held();
+const skip = t.next(r.request);
+r.answer(true);
+await skip;
+n = Object.assign({}, n, { playing: false, progress_ms: 7000 });
+const paused = t.hold(Object.assign({}, old));
+out.paused = [paused.track, paused.playing, paused.progress_ms];
+n = paused;
+r = held();
+const prev = t.start("previous", r.request);
+r.answer(true);
+await prev;
+out.back = [t.hold(Object.assign({}, old)).track, t.starting()];
+n = old;
+list = { songs: [{ uri: "u3", title: "Three", artist: "D", duration_ms: 90000 }] };
+r = held();
+const skip2 = t.next(r.request);
+r.answer(true);
+await skip2;
+r = held();
+const prev2 = t.start("previous", r.request);
+r.answer(false);
+await prev2;
+out.backFailed = [n.track, t.hold(Object.assign({}, old)).track, t.starting()];
 console.log(JSON.stringify(out));
 """)
     assert out["instant"] == ["New", "B", "c1", 90000, 0, True, 40, ["Two"]]
@@ -577,3 +603,6 @@ console.log(JSON.stringify(out));
     assert out["answered"] == ["here", "Starting..."]
     assert out["polled"] == [None, None]
     assert out["blind"] == ["New", "next", "Starting..."]
+    assert out["paused"] == ["Three", False, 7000]
+    assert out["back"] == ["Old", None]
+    assert out["backFailed"] == ["Three", "Three", None]

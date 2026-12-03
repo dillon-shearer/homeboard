@@ -1256,7 +1256,7 @@
     },
     render: renderSpotifyCards,
     list: function () {
-      return spot.queue;
+      return spotifyWidgets().some(isFull) ? spot.queue : null;
     },
     setList: function (reply) {
       spot.queue = reply;
