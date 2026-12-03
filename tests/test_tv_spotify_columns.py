@@ -152,3 +152,15 @@ def test_queue_messages_and_lists_keep_their_scroll(chrome, server, fake):  # no
     fake.queue = {"linked": True, "needs_signin": True, "songs": []}
     events.publish("spotify_changed")
     _sp_card(chrome, "Music 2x2", lambda o: o["queue"] == ["Sign in to Spotify again on your phone: Settings."])
+
+
+@needs_chrome
+def test_idle_full_spotify_has_wide_speaker_and_no_marked_playlist(chrome, server, fake):  # noqa: F811
+    fake.now = {"linked": True, "playing": False, "track": None, "playlist": {"id": "pl-road", "name": "Road trip"}}
+    _open(chrome, server)
+    full = _sp_card(chrome, "Music 2x2", lambda o: o["rows"] and o["speaker"] and o["queueThumbs"])
+    assert "idle" in full["layout"] and full["vol"] is None and full["from"] is None
+    assert full["cur"] == [] and full["h2"] is None
+    assert chrome.eval("document.querySelector('[data-sp=\"speaker\"]').innerText.trim()") == "Speaker not connected"
+    fit = _json(chrome, FIT)
+    assert fit["over"] == [] and fit["small"] == [] and fit["short"] == [], fit
