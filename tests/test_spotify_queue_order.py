@@ -176,3 +176,75 @@ def test_move_answers_while_now_lock_is_held(board, fake):
         r = _move(board, C, 2, 0)
         took = time.monotonic() - started
     assert r.status_code == 200 and took < 1
+
+
+def _playlist_of_30(fake, shuffle=False):
+    fake.routes[("GET", "/me/player")] = (200, _player(0, PLAYLIST, shuffle))
+    fake.routes[("GET", "/me/player/queue")] = (
+        200,
+        {"currently_playing": _track(0), "queue": [_track(n) for n in range(1, 21)]},
+    )
+    fake.routes[("GET", "/playlists/abc/tracks")] = (
+        200,
+        {"items": [{"track": _track(n)} for n in range(30)], "next": None},
+    )
+
+
+@pytest.mark.parametrize("shuffle, gone", [(False, 20), (True, 5), (False, 5)])
+def test_removed_song_is_not_added_back_from_the_playlist(board, fake, shuffle, gone):
+    _playlist_of_30(fake, shuffle)
+    uri = f"spotify:track:t{gone}"
+    board.post("/api/spotify/queue/remove", json={"uri": uri, "index": gone - 1})
+    board.post("/api/spotify/queue/jump", json={"uri": "spotify:track:t1", "index": 0})
+    [uris] = _plays(fake)
+    assert uri not in uris
+    assert len(uris) == len(set(uris)) == 28
+    if not shuffle:
+        assert uris == [f"spotify:track:t{n}" for n in range(1, 30) if n != gone]
+
+
+def test_undo_lets_the_song_play_again(board, fake):
+    _playlist_of_30(fake)
+    board.post("/api/spotify/queue/remove", json={"uri": "spotify:track:t20", "index": 19})
+    board.post("/api/spotify/queue/undo")
+    board.post("/api/spotify/queue/jump", json={"uri": "spotify:track:t1", "index": 0})
+    [uris] = _plays(fake)
+    assert uris == [f"spotify:track:t{n}" for n in range(1, 30)]
+
+
+@pytest.mark.parametrize("how", ["next", "song end"])
+def test_removed_songs_stay_out_at_next_and_song_end(board, fake, how):
+    _playlist_of_30(fake, True)
+    board.post("/api/spotify/queue/remove", json={"uri": "spotify:track:t1", "index": 0})
+    board.post("/api/spotify/queue/remove", json={"uri": "spotify:track:t5", "index": 3})
+    if how == "next":
+        board.post("/api/spotify/next")
+    else:
+        _ended(board, fake, 1, context=PLAYLIST, shuffle=True)
+    [uris] = _plays(fake)
+    assert "spotify:track:t1" not in uris and "spotify:track:t5" not in uris
+    assert uris[0] == "spotify:track:t2" and len(uris) == len(set(uris)) == 27
+
+
+def test_all_songs_removed_from_a_playlist_carries_on_with_the_rest(board, fake):
+    _playlist_of_30(fake)
+    for n in range(1, 21):
+        board.post("/api/spotify/queue/remove", json={"uri": f"spotify:track:t{n}", "index": 0})
+    _ended(board, fake, 1, context=PLAYLIST)
+    assert _plays(fake) == [[f"spotify:track:t{n}" for n in range(21, 30)]]
+    assert fake.count("PUT", "/me/player/pause") == 0
+
+
+@pytest.mark.parametrize("how", ["next", "song end"])
+def test_all_songs_removed_pauses_instead_of_playing_a_removed_one(board, fake, how):
+    fake.routes[("PUT", "/me/player/pause")] = (204, None)
+    for uri in (A, B, C, D):
+        board.post("/api/spotify/queue/remove", json={"uri": uri, "index": 0})
+    if how == "next":
+        assert board.post("/api/spotify/next").status_code == 200
+    else:
+        _ended(board, fake, 1)
+    assert _plays(fake) == []
+    assert fake.count("PUT", "/me/player/pause") == 1
+    assert fake.count("POST", "/me/player/next") == 0
+    assert not board.get("/api/spotify/queue").json().get("edited")

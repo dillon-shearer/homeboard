@@ -701,7 +701,7 @@ def _bare(song) -> dict:
 
 
 def _copy(o) -> dict:
-    return {**o, "songs": list(o["songs"]), "spotify": list(o["spotify"])}
+    return {**o, "songs": list(o["songs"]), "spotify": list(o["spotify"]), "removed": list(o["removed"])}
 
 
 def _board_id(raw) -> str | None:
@@ -724,6 +724,7 @@ def _fresh_order(data_dir) -> dict:
         "shuffle": bool(raw.get("shuffle_state")),
         "device": _board_id(raw),
         "full": False,
+        "removed": [],
         "undo": None,
         "grace": 0.0,
     }
@@ -760,6 +761,7 @@ def remove(data_dir, uri: str, index: int) -> dict:
     def edit(o):
         _check(o, uri, index)
         o["undo"] = (index, o["songs"].pop(index))
+        o["removed"].append(uri)
 
     return _change(data_dir, edit)
 
@@ -770,6 +772,8 @@ def undo(data_dir) -> dict:
             raise SpotifyError(409, "Nothing to undo.")
         index, song = o["undo"]
         o["songs"].insert(min(index, len(o["songs"])), song)
+        if song["uri"] in o["removed"]:
+            o["removed"].remove(song["uri"])
         o["undo"] = None
 
     with _order_lock:
@@ -787,7 +791,7 @@ def jump(data_dir, uri: str, index: int) -> dict:
 
 
 def _playlist_rest(data_dir, o, songs) -> list[dict]:
-    have = {o["now"]["uri"], *(s["uri"] for s in songs)}
+    have = {o["now"]["uri"], *(s["uri"] for s in songs), *o["removed"]}
     found = []
     url = f"/playlists/{o['playlist']['id']}/tracks"
     query = {"limit": 100}
@@ -821,6 +825,9 @@ def _hand_over(data_dir, o, index) -> None:
         songs += _playlist_rest(data_dir, o, songs)
     songs = songs[:HANDOVER_MAX]
     query = {"device_id": o["device"]} if o["device"] else None
+    if not songs:
+        control(data_dir, "PUT", "/me/player/pause", None, query)
+        return False
     if o["shuffle"]:
         control(data_dir, "PUT", "/me/player/shuffle", None, {**(query or {}), "state": "false"})
     control(data_dir, "PUT", "/me/player/play", {"uris": [s["uri"] for s in songs]}, query)
@@ -833,21 +840,22 @@ def _hand_over(data_dir, o, index) -> None:
         undo=None,
         grace=_clock() + HANDOVER_GRACE_S,
     )
+    return True
 
 
 def order_next() -> bool:
     o = _order["o"]
-    if not o or not o["songs"]:
+    if not o:
         return False
-    return o["songs"][0]["uri"] != (o["spotify"][0] if o["spotify"] else None)
+    mine = o["songs"][0]["uri"] if o["songs"] else None
+    return mine != (o["spotify"][0] if o["spotify"] else None)
 
 
 def next_in_order(data_dir) -> dict:
     with _order_lock:
         if order_next():
             o = _copy(_order["o"])
-            _hand_over(data_dir, o, 0)
-            _order["o"] = o
+            _order["o"] = o if _hand_over(data_dir, o, 0) else None
             return {"linked": True, "ok": True}
     return control(data_dir, "POST", "/me/player/next")
 
@@ -869,7 +877,7 @@ def _follow(data_dir, raw) -> None:
             return
         mine = o["songs"][0]["uri"] if o["songs"] else None
         own = o["spotify"][0] if o["spotify"] else None
-        if mine is None or uri not in (mine, own):
+        if uri not in (mine, own):
             _order["o"] = None
             return
         o = _copy(o)
@@ -880,9 +888,9 @@ def _follow(data_dir, raw) -> None:
             _order["o"] = o
             return
         try:
-            _hand_over(data_dir, o, 0)
+            kept = _hand_over(data_dir, o, 0)
         except (OSError, SpotifyError, NotLinked) as e:
             log.warning("spotify queue handover failed: %s", e)
             _order["o"] = None
             return
-        _order["o"] = o
+        _order["o"] = o if kept else None
