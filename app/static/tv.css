@@ -895,8 +895,8 @@ body.tv {
   object-fit: cover;
 }
 
-.sp-cover.none svg,
-.sp-thumb.none svg {
+.sp-cover.none > svg,
+.sp-thumb.none > svg {
   width: 50%;
   height: 50%;
   opacity: 0.45;
@@ -982,7 +982,7 @@ body.tv {
 }
 
 .sp-device {
-  font-size: 2.4vh;
+  font-size: 3vh;
   color: #404040;
   white-space: nowrap;
   overflow: hidden;

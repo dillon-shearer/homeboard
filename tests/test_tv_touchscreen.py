@@ -147,8 +147,32 @@ def _press(chrome, kind, x, y):
     )
 
 
+SMALL_SPOTIFY = """(() => { const s = [...document.querySelectorAll('#screen .sp-device')]
+  .map(n => parseFloat(getComputedStyle(n).fontSize)); return s.length === 2 && s; })()"""
+
+
+def _small_spotify(base, chrome):
+    out = {}
+    for name, widgets in (
+        ("Wide spotify", [(0, 0, 2, 1), (0, 1, 1, 1)]),
+        ("Tall spotify", [(0, 0, 1, 2), (1, 0, 1, 1)]),
+    ):
+        screen = httpx.post(f"{base}/api/screens", json={"name": name}).json()
+        for col, row, w, h in widgets:
+            body = {"kind": "spotify", "col": col, "row": row, "w": w, "h": h}
+            r = httpx.post(f"{base}/api/screens/{screen['id']}/widgets", json=body)
+            assert r.status_code == 201, r.text
+        _show(base, chrome, screen)
+        sizes = chrome.wait(SMALL_SPOTIFY)
+        chrome.run("new Promise(r => requestAnimationFrame(() => r(true)))")
+        clipped = json.loads(chrome.eval(MEASURE))["clipped"]
+        out[name] = {"sizes": sizes, "clipped": clipped, "layout": layout_problems(chrome, "body")}
+    return out
+
+
 def _seek_on_release(base, chrome):
     chrome.send("Page.addScriptToEvaluateOnNewDocument", {"source": SPOTIFY_STUB})
+    small = _small_spotify(base, chrome)
     screen = httpx.post(f"{base}/api/screens", json={"name": "Spotify"}).json()
     r = httpx.post(
         f"{base}/api/screens/{screen['id']}/widgets",
@@ -182,7 +206,7 @@ def _seek_on_release(base, chrome):
     _press(chrome, "mouseMoved", bar["x"] + bar["w"] * 0.5, bar["y"])
     _press(chrome, "mouseReleased", bar["x"] + bar["w"] * 0.5, bar["y"])
     sent = chrome.wait("window.__spot.length && window.__spot")
-    return held, dropped, sent, layout
+    return held, dropped, sent, layout, small
 
 
 def _show(base, chrome, screen):
@@ -230,7 +254,7 @@ def test_tv_is_readable_and_tappable_at_1024x600(server, tmp_path):  # noqa: F81
             assert layout_problems(chrome, "body") == [], screen["name"]
             for tab in out["tabs"]:
                 assert tab["h"] >= 48 and tab["w"] >= 48, (screen["name"], tab)
-        held, dropped, sent, spotify_layout = _seek_on_release(server, chrome)
+        held, dropped, sent, spotify_layout, small = _seek_on_release(server, chrome)
     finally:
         chrome.close()
     brief, cal, notes = (seen[s["name"]] for s in seeded)
@@ -249,6 +273,9 @@ def test_tv_is_readable_and_tappable_at_1024x600(server, tmp_path):  # noqa: F81
     assert wide["week"] == 7 and wide["wd"] and wide["num"] and wide["chips"]
     assert any(m.startswith("+") for m in wide["more"])
     assert spotify_layout == []
+    for name, got in small.items():
+        assert all(size >= 18 for size in got["sizes"]), (name, got["sizes"])
+        assert got["clipped"] == [] and got["layout"] == [], (name, got)
     assert held == [] and dropped == []
     assert len(sent) == 1 and sent[0]["url"] == "/api/spotify/seek"
     assert abs(sent[0]["body"]["ms"] - 100000) <= 5000

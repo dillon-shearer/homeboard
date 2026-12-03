@@ -89,7 +89,7 @@ Where it shows today: app/static/win95.css (44px phone minimum) and app/static/d
 ### T2
 Board text floor: 18px (3vh at 600px tall). Checked at 1024x600.
 
-Where it shows today: app/static/tv.css (3vh floors), checked by tests/test_tv_touchscreen.py at 1024x600.
+Where it shows today: app/static/tv.css (3vh floors, the Spotify device line included at every size), checked by tests/test_tv_touchscreen.py at 1024x600.
 
 ### T3
 Every tap shows its result at once; the server confirms after. On failure the control goes back and a message shows.
