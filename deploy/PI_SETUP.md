@@ -100,9 +100,9 @@ A few words used below:
     sudo bash install.sh
     ```
 
-    Type your Pi password if asked. Nothing shows while you type the password; that is normal. The script installs software, gets the Home Board code, and sets up the services (programs that start by themselves when the Pi boots). It prints many lines and takes about 10 to 20 minutes. It is done when the last line says `Install finished. reboot now: sudo reboot`.
+    Type your Pi password if asked. Nothing shows while you type the password; that is normal. The script installs software, removes a few programs the board does not use (the keyboard hotkey and mobile modem helpers), gets the Home Board code, and sets up the services (programs that start by themselves when the Pi boots). It prints many lines and takes about 10 to 20 minutes. It is done when the last line says `Install finished. reboot now: sudo reboot`.
 
-    If it stops with an error, run the same command again. Running it twice is safe. If it fails the same way twice, copy the last 20 lines and ask for help.
+    If it stops with an error, it puts the previous version back; run the same command again. Running it twice is safe, and a second run restarts only the parts whose files changed. If it fails the same way twice, copy the last 20 lines and ask for help.
 
 17. Restart the Pi:
 
@@ -114,7 +114,7 @@ A few words used below:
 
 ## Part 5: What you should see after the reboot
 
-18. Watch the monitor. Right after power on it shows the Home Board screen: a blue sky with clouds, the four colour flag, `Data with Dillon` over `Home Board`, the words `Starting Home Board...` and a dark bar with white blocks moving across. There is no rainbow square and no scrolling text. It stays for about a minute while the Pi starts. Then the browser opens and shows the same screen until the site is ready. Then the Home Board page fills the whole screen, with no window borders and no mouse pointer. Once photos are added from a phone, the slideshow runs here. When the Pi restarts or shuts down, the same screen shows with `Home Board is restarting...` or `Home Board is shutting down...`.
+18. Watch the monitor. The screen is black for the first few seconds after power on. Then it shows the Home Board screen: a blue sky with clouds, the four colour flag, `Data with Dillon` over `Home Board`, the words `Starting Home Board...` and a dark bar with white blocks moving across. There is no rainbow square and no scrolling text. It stays for about half a minute while the Pi starts. Then the browser opens and shows the same screen until the site is ready. Then the Home Board page fills the whole screen, with no window borders and no mouse pointer. Once photos are added from a phone, the slideshow runs here. When the Pi restarts or shuts down, the same screen shows with `Home Board is restarting...` or `Home Board is shutting down...`.
 
 19. Check the admin site from your phone. On the same Wi-Fi, open `http://homeboard.local/` in the browser. You should see the Home Board page.
 
@@ -123,7 +123,7 @@ The Pi now starts the slideshow by itself every time it gets power. You can unpl
 Things that also run by themselves:
 
 - The browser restarts every day at 04:00 to stay fresh.
-- The photos and settings are backed up every night at 03:00. The settings database goes to `/var/backups/homeboard-db`, one file per night, and the newest 7 are kept. The photos are kept once in `/var/backups/homeboard-photos` and updated each night to match the board. See "Restore from a backup" below.
+- The photos and settings are backed up every night at 03:00. The settings database goes to `/var/backups/homeboard-db`, one file per night, and the newest 7 are kept. The photos and the other files in `/var/lib/homeboard` (the Spotify sign-in and the weather cache) are kept once in `/var/backups/homeboard-photos` and updated each night to match the board. See "Restore from a backup" below.
 - The helper (`homeboard-helper`) connects the soundbar when music starts and lets go of it when idle, and Spotify Soloist (`homeboard-soloist`) makes the board show up as "Home Board" in the Spotify app. See Parts 8 and 9.
 
 ## Part 6: Secure address for phones (https)
@@ -458,7 +458,7 @@ Older versions kept full `.tar.gz` backups in `/var/backups`. After the update t
 
 1. Check the monitor is on and set to the right input (HDMI).
 2. Check the cable is in the HDMI port next to the USB-C power port (HDMI 0), not the other one.
-3. Wait 2 full minutes after power on. The browser waits up to a minute for the server.
+3. Wait 2 full minutes after power on. The browser waits up to 30 seconds for the web server, then keeps showing the start screen until the board answers.
 4. Connect with `ssh dillon@homeboard.local` and run:
 
    ```

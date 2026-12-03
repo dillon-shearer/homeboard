@@ -68,8 +68,10 @@ def test_api_service():
     assert s["Environment"] == "HOMEBOARD_DATA=/var/lib/homeboard"
     assert s["Restart"] == "always"
     assert s["RestartSec"] == "2"
-    assert "network-online.target" in u["After"].split()
-    assert "network-online.target" in u["Wants"].split()
+    assert u["After"].split() == ["network.target"]
+    assert "Wants" not in u
+    assert u["StartLimitIntervalSec"] == "0"
+    assert exec_start[exec_start.index("--timeout-graceful-shutdown") + 1] == "3"
 
 
 def test_kiosk_service():
@@ -114,7 +116,10 @@ def test_backup_timer():
     assert '"$DATA_DIR/homeboard.db" "$TMP"' in script
     assert 'mv -f "$TMP" "$DB_DIR/homeboard-$(date +%Y%m%d).db"' in script
     assert 'ls -1t "$DB_DIR"/homeboard-*.db | tail -n +8' in script
-    assert 'rsync -a --delete "$DATA_DIR/photos" "$DATA_DIR/thumbs" "$PHOTOS_DIR/"' in script
+    assert (
+        "rsync -a --delete --exclude '/homeboard.db' --exclude '/homeboard.db-*'"
+        ' "$DATA_DIR/" "$PHOTOS_DIR/"' in script
+    )
     install = (DEPLOY / "install.sh").read_text(encoding="utf-8")
     assert " rsync" in install
     assert (
@@ -171,11 +176,10 @@ def test_api_service_is_sandboxed():
     assert s["ProtectProc"] == "invisible"
 
 
-def test_install_restarts_api_when_it_fails_after_the_stop():
+def test_install_keeps_the_api_up_while_packages_install():
     lines = (DEPLOY / "install.sh").read_text(encoding="utf-8").splitlines()
-    stop = lines.index("systemctl stop homeboard-api.service 2>/dev/null || true")
-    assert lines[stop + 1] == "trap finish EXIT"
-    assert stop < lines.index("apt-get update")
+    assert "systemctl stop homeboard-api.service 2>/dev/null || true" not in lines
+    assert lines.index("trap finish EXIT") < lines.index("apt-get update")
 
 
 def test_boot_page_has_every_state():

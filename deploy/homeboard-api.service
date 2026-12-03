@@ -1,14 +1,14 @@
 [Unit]
 Description=Home Board API server
-After=network-online.target
-Wants=network-online.target
+After=network.target
+StartLimitIntervalSec=0
 
 [Service]
 User=homeboard
 Group=homeboard
 WorkingDirectory=/opt/homeboard
 Environment=HOMEBOARD_DATA=/var/lib/homeboard
-ExecStart=/opt/homeboard/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
+ExecStart=/opt/homeboard/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1 --timeout-graceful-shutdown 3
 Restart=always
 RestartSec=2
 NoNewPrivileges=yes

@@ -117,6 +117,15 @@ keep() {
         fi
     done
 }
+state_sum() {
+    local f
+    for f in "$@"; do
+        printf '%s\n' "$f"
+        if [ -e "$f" ]; then
+            cat "$f"
+        fi
+    done | sha256sum | cut -d' ' -f1
+}
 finish() {
     local status=$? f start=start
     set +e
@@ -150,7 +159,6 @@ finish() {
 }
 
 echo "== Installing packages"
-systemctl stop homeboard-api.service 2>/dev/null || true
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -163,7 +171,8 @@ if [ -n "$HOST" ]; then
 fi
 if [ "$TUNNEL" -eq 1 ]; then
     install -d -m 755 /usr/share/keyrings
-    curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg -o /usr/share/keyrings/cloudflare-main.gpg
+    curl -fsSL --connect-timeout 20 --max-time 120 --retry 3 https://pkg.cloudflare.com/cloudflare-main.gpg -o /usr/share/keyrings/cloudflare-main.gpg
+    keep /etc/apt/sources.list.d/cloudflared.list
     echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" > /etc/apt/sources.list.d/cloudflared.list
     apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y cloudflared
@@ -174,6 +183,13 @@ if dpkg -s raspotify >/dev/null 2>&1; then
 fi
 rm -f /etc/apt/sources.list.d/raspotify.list /usr/share/keyrings/raspotify_key.asc
 rm -rf /etc/systemd/system/raspotify.service.d /etc/raspotify
+for pkg in triggerhappy modemmanager; do
+    if dpkg -s "$pkg" >/dev/null 2>&1; then
+        DEBIAN_FRONTEND=noninteractive apt-get purge -y "$pkg"
+    fi
+done
+DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y
+apt-get clean
 if ! command -v cc >/dev/null 2>&1     || ! printf '#include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -201,7 +217,13 @@ echo "== Getting the code"
 if [ -d "$APP_DIR/.git" ]; then
     PREV_REV="$(git -C "$APP_DIR" rev-parse HEAD)"
     git -C "$APP_DIR" remote set-url origin "$REPO_URL"
-    git -C "$APP_DIR" pull --ff-only
+    git -C "$APP_DIR" fetch origin
+    if ! git -C "$APP_DIR" -c user.name="Home Board install" -c user.email=homeboard@localhost \
+        merge --no-edit "@{upstream}"; then
+        git -C "$APP_DIR" merge --abort 2>/dev/null || true
+        echo "Could not merge the new code into $APP_DIR; nothing else was changed" >&2
+        exit 1
+    fi
 elif [ -e "$APP_DIR" ]; then
     echo "$APP_DIR exists but is not a git clone; move it away and run again" >&2
     exit 1
@@ -238,7 +260,11 @@ keep /etc/udev/rules.d/90-homeboard-ignore-cec-input.rules \
     /etc/nginx/sites-enabled/default /etc/nginx/sites-available/homeboard \
     /etc/nginx/sites-enabled/homeboard /etc/nginx/sites-available/homeboard-tunnel \
     /etc/nginx/sites-enabled/homeboard-tunnel "$API_DROPIN_DIR/homeboard-host.conf" \
-    "$API_DROPIN_DIR/homeboard-tunnel.conf" "$API_DROPIN_DIR/homeboard-spotify.conf"
+    "$API_DROPIN_DIR/homeboard-tunnel.conf" "$API_DROPIN_DIR/homeboard-spotify.conf" \
+    /etc/systemd/journald.conf.d/homeboard.conf /etc/fstab /etc/fstab.homeboard.bak \
+    "$HTTPS_ENV" "$DNS_CREDENTIALS" /etc/letsencrypt/renewal-hooks/deploy/homeboard-reload-nginx \
+    "$TUNNEL_ENV" "$PASSWORD_HASH" "$SPOTIFY_ENV" "$SOLOIST_ENV" "$SPEAKER_ENV" "$BT_CONF" \
+    /etc/wireplumber/bluetooth.lua.d/80-homeboard.lua /etc/wireplumber/wireplumber.conf.d/80-homeboard.conf
 for f in "$APP_DIR"/deploy/*.service "$APP_DIR"/deploy/*.timer; do
     keep "/etc/systemd/system/${f##*/}"
 done
@@ -312,9 +338,12 @@ if ! "$APP_DIR/.venv/bin/python" "$APP_DIR/deploy/splash/still.py" /var/cache/ho
 fi
 
 echo "== Keeping logs in memory"
-mkdir -p /etc/systemd/journald.conf.d
-printf '[Journal]\nStorage=volatile\n' > /etc/systemd/journald.conf.d/homeboard.conf
-systemctl restart systemd-journald
+JOURNALD_CONF=/etc/systemd/journald.conf.d/homeboard.conf
+if [ "$(cat "$JOURNALD_CONF" 2>/dev/null || true)" != "$(printf '[Journal]\nStorage=volatile')" ]; then
+    mkdir -p /etc/systemd/journald.conf.d
+    printf '[Journal]\nStorage=volatile\n' > "$JOURNALD_CONF"
+    systemctl restart systemd-journald
+fi
 
 echo "== Reducing SD card writes"
 if ! awk '$1 !~ /^#/ && $2 == "/" { if ($4 ~ /(^|,)noatime(,|$)/) found = 1 } END { exit !found }' /etc/fstab; then
@@ -501,6 +530,7 @@ fi
 echo "== Enabling services"
 systemctl daemon-reload
 systemctl disable getty@tty1.service || true
+systemctl disable e2scrub_reap.service 2>/dev/null || true
 systemctl enable \
     homeboard-api.service \
     homeboard-kiosk.service \
@@ -517,15 +547,41 @@ systemctl enable \
 if [ -n "$HOST" ]; then
     systemctl enable --now certbot.timer
 fi
-systemctl restart homeboard-api.service nginx.service
+API_SUM="$(git -C "$APP_DIR" rev-parse HEAD) $(state_sum /etc/systemd/system/homeboard-api.service \
+    "$API_DROPIN_DIR/homeboard-host.conf" "$API_DROPIN_DIR/homeboard-tunnel.conf" \
+    "$API_DROPIN_DIR/homeboard-spotify.conf" "$PASSWORD_HASH" "$SPOTIFY_ENV" \
+    "$APP_DIR/.venv/.requirements.sum")"
+NGINX_SUM="$(state_sum /etc/nginx/snippets/homeboard-proxy.conf /etc/nginx/conf.d/homeboard-map.conf \
+    /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/homeboard \
+    /etc/nginx/sites-enabled/homeboard-tunnel)"
+RESTART=()
+if [ "$API_SUM" != "$(cat /var/cache/homeboard/api.sum 2>/dev/null || true)" ] \
+    || ! systemctl is-active --quiet homeboard-api.service; then
+    RESTART+=(homeboard-api.service)
+fi
+if [ "$NGINX_SUM" != "$(cat /var/cache/homeboard/nginx.sum 2>/dev/null || true)" ] \
+    || ! systemctl is-active --quiet nginx.service; then
+    RESTART+=(nginx.service)
+fi
+if [ "${#RESTART[@]}" -gt 0 ]; then
+    echo "Restarting ${RESTART[*]} (its files changed or it was not running)"
+    systemctl restart "${RESTART[@]}"
+fi
 if ! curl -fsS -m 5 --retry 20 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8000/healthz; then
     echo "The board did not answer http://127.0.0.1:8000/healthz after the restart" >&2
     exit 1
 fi
 ROLLBACK=0
+echo "$API_SUM" > /var/cache/homeboard/api.sum
+echo "$NGINX_SUM" > /var/cache/homeboard/nginx.sum
 if [ "$TUNNEL" -eq 1 ]; then
     systemctl enable homeboard-tunnel.service
-    systemctl restart homeboard-tunnel.service
+    TUNNEL_SUM="$(state_sum /etc/systemd/system/homeboard-tunnel.service "$TUNNEL_ENV" /usr/bin/cloudflared)"
+    if [ "$TUNNEL_SUM" != "$(cat /var/cache/homeboard/tunnel.sum 2>/dev/null || true)" ] \
+        || ! systemctl is-active --quiet homeboard-tunnel.service; then
+        systemctl restart homeboard-tunnel.service
+    fi
+    echo "$TUNNEL_SUM" > /var/cache/homeboard/tunnel.sum
 else
     systemctl disable --now homeboard-tunnel.service 2>/dev/null || true
 fi
@@ -590,7 +646,13 @@ if [ "$PAIR_SPEAKER" -eq 1 ]; then
         echo "Warning: paired the speaker but could not connect yet; try: curl -s -X POST 127.0.0.1:8002/connect" >&2
     fi
 fi
-systemctl restart homeboard-helper.service
+HELPER_SUM="$(state_sum /etc/systemd/system/homeboard-helper.service \
+    "$APP_DIR"/deploy/helper/helperd.py "$SPEAKER_ENV")"
+if [ "$PAIR_SPEAKER" -eq 1 ] || [ "$HELPER_SUM" != "$(cat /var/cache/homeboard/helper.sum 2>/dev/null || true)" ] \
+    || ! systemctl is-active --quiet homeboard-helper.service; then
+    systemctl restart homeboard-helper.service
+fi
+echo "$HELPER_SUM" > /var/cache/homeboard/helper.sum
 if [ "$PAIR_SPEAKER" -eq 1 ]; then
     for _ in 1 2 3 4 5; do
         curl -fsS -m 30 -X POST -H 'Content-Type: application/json' -d '{}'             127.0.0.1:8002/volume >/dev/null 2>&1 && break
