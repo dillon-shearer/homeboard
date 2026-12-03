@@ -383,8 +383,13 @@ def test_subscribed_surfaces_follow_changed_track(chrome, server, surface_player
 def test_quick_volume_taps_wait_for_previous_write(chrome, server, surface_player, surface):
     _open_surface(chrome, server, surface)
     selector = "#cp-now-up" if surface == "panel" else '[data-sp="vol-up"]'
-    readout = {"phone": ".volume-value", "tv": ".sp-vol", "panel": "#cp-now-volume"}[surface]
     slider = {"phone": ".volume-slider", "tv": ".sp-volslider", "panel": "#cp-now-slider"}[surface]
+    readout = {"phone": ".volume-value", "tv": slider, "panel": "#cp-now-volume"}[surface]
+    shown = (
+        f"(n => n.value + '%')(document.querySelector({json.dumps(readout)}))"
+        if surface == "tv"
+        else f"document.querySelector({json.dumps(readout)}).textContent"
+    )
     chrome.eval(
         "window.reviewPuts = []; window.reviewRelease = [];"
         "window.reviewFetch = window.fetch;"
@@ -400,7 +405,7 @@ def test_quick_volume_taps_wait_for_previous_write(chrome, server, surface_playe
     chrome.wait("reviewPuts.length > 0")
     chrome.run("Promise.resolve().then(() => Promise.resolve())")
     pending = chrome.eval("reviewPuts.slice()")
-    held = chrome.eval(f"document.querySelector({json.dumps(readout)}).textContent")
+    held = chrome.eval(shown)
     chrome.eval("reviewRelease.splice(0).forEach(fn => fn())")
     assert pending == [82]
     assert held == "84%"
@@ -423,7 +428,7 @@ def test_quick_volume_taps_wait_for_previous_write(chrome, server, surface_playe
     )
     assert dragging[0] <= 2 and dragging[1] == 1
     assert chrome.eval("reviewPuts[reviewPuts.length - 1]") == 80
-    assert chrome.eval(f"document.querySelector({json.dumps(readout)}).textContent") == "80%"
+    assert chrome.eval(shown) == "80%"
 
 
 @needs_chrome
@@ -454,7 +459,7 @@ def test_tv_volume_refresh_keeps_cover_element(chrome, server, surface_player):
     chrome.eval("window.reviewImage = document.querySelector('.sp-cover img')")
     surface_player.now = {**surface_player.now, "volume": 65}
     _publish(chrome)
-    chrome.wait("document.querySelector('.sp-vol').textContent === '65%'")
+    chrome.wait("document.querySelector('.sp-volslider').value === '65'")
     assert chrome.eval("reviewImage === document.querySelector('.sp-cover img')")
 
 

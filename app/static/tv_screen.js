@@ -376,6 +376,10 @@
     previous: '<path d="M5 4h3v16H5zM9 12l11-8v16z"/>',
     next: '<path d="M16 4h3v16h-3zM4 4l11 8-11 8z"/>',
     speaker: '<path d="M3 9h4l6-5v16l-6-5H3z"/>',
+    shuffle: '<path d="M2 7h4l8 10h4M2 17h4l2.5-3M11.5 10L14 7h4" fill="none" stroke="#000000" stroke-width="2"/>' +
+      '<path d="M18 4l4 3-4 3zM18 14l4 3-4 3z"/>',
+    repeat: '<path d="M4 12V8h13M20 12v4H7" fill="none" stroke="#000000" stroke-width="2"/>' +
+      '<path d="M16 5l4 3-4 3zM8 13l-4 3 4 3z"/>',
     note: '<path d="M9 18V6l11-3v12" fill="none" stroke="#000000" stroke-width="2"/>' +
       '<circle cx="6" cy="18" r="3"/><circle cx="17" cy="15" r="3"/>',
   };
@@ -748,10 +752,21 @@
     return row;
   }
 
-  function modeRow(now) {
+  function wordTransport(kind) {
+    var row = el("div", "sp-transport");
+    row.appendChild(spotButton("previous", "Previous", null, "Back"));
+    row.appendChild(kind === "playing" ? spotButton("toggle", "Pause", null, "Pause") :
+      spotButton("toggle", "Play", null, "Play"));
+    row.appendChild(spotButton("next", "Next", null, "Next"));
+    return row;
+  }
+
+  function modeRow() {
     var row = el("div", "sp-modes");
-    row.appendChild(spotButton("shuffle", "Shuffle", null, "Shuffle"));
-    row.appendChild(spotButton("repeat", "Repeat", null, P.repeatText(now.repeat)));
+    row.appendChild(spotButton("shuffle", "Shuffle", "shuffle"));
+    var repeat = row.appendChild(spotButton("repeat", "Repeat", "repeat"));
+    var one = repeat.appendChild(el("b", "sp-one", "1"));
+    one.hidden = true;
     return row;
   }
 
@@ -781,25 +796,27 @@
       repeat.disabled = !on;
       repeat.classList.toggle("on", lit);
       repeat.setAttribute("aria-pressed", lit ? "true" : "false");
-      repeat.querySelector("span").textContent = P.repeatText(mode);
+      var one = repeat.querySelector(".sp-one");
+      if (one) one.hidden = mode !== "one";
     }
   }
 
-  function speakerButton(sp) {
+  function speakerButton(sp, small) {
     var on = speakerOn(sp.sound);
     var text = on ? "Speaker connected" : "Speaker not connected";
     if (sp.connecting) text = on ? "Disconnecting..." : "Connecting...";
-    var b = spotButton("speaker", text, "speaker", text);
+    var b = spotButton("speaker", text, "speaker", small ? null : text);
+    if (small) b.classList.add("sp-sq");
     if (on) b.classList.add("on");
     return b;
   }
 
-  function playlistRows(shown) {
+  function playlistRows(shown, current) {
     var ul = el("ul", "sp-pls");
     if (!shown || !shown.length) ul.appendChild(el("li", "none", NO_PLAYLISTS_TEXT));
     (shown || []).forEach(function (p) {
       var li = el("li");
-      var b = el("button", "sp-pl");
+      var b = el("button", "sp-pl" + (current && p.id === current ? " cur" : ""));
       b.type = "button";
       b.setAttribute("data-playlist", p.id);
       b.appendChild(spotImage("sp-thumb", p.cover));
@@ -808,6 +825,79 @@
       ul.appendChild(li);
     });
     return ul;
+  }
+
+  function playingPlaylist(now) {
+    return now && now.playlist && typeof now.playlist === "object" ? now.playlist : null;
+  }
+
+  function volumeRow(now, sp) {
+    var known = typeof now.volume === "number";
+    var vol = el("div", "sp-volume");
+    vol.appendChild(spotButton("vol-down", "Volume down", null, "-")).disabled = !known;
+    var slider = vol.appendChild(el("input", "sp-volslider"));
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = "100";
+    slider.step = "1";
+    slider.setAttribute("aria-label", "Volume");
+    slider.disabled = !known;
+    vol.appendChild(spotButton("vol-up", "Volume up", null, "+")).disabled = !known;
+    vol.appendChild(speakerButton(sp, true));
+    return vol;
+  }
+
+  function spotTabs(sp, now) {
+    var tab = sp.tab === "playlists" ? "playlists" : "queue";
+    var side = el("div", "sp-side");
+    var row = side.appendChild(el("div", "sp-tabs"));
+    [["queue", "Queue"], ["playlists", "Playlists"]].forEach(function (t) {
+      var b = row.appendChild(el("button", "sp-btn sp-tab" + (t[0] === tab ? " on" : ""), t[1]));
+      b.type = "button";
+      b.setAttribute("data-sp", "tab");
+      b.setAttribute("data-tab", t[0]);
+      b.setAttribute("aria-pressed", t[0] === tab ? "true" : "false");
+    });
+    var queue = side.appendChild(P.queueRows(sp.queue, function (url) { return spotImage("sp-thumb", url); }));
+    queue.hidden = tab !== "queue";
+    var pl = playingPlaylist(now);
+    var pls = side.appendChild(playlistRows(sp.shown, spotifyState(now) !== "idle" && pl ? pl.id : null));
+    pls.hidden = tab !== "playlists";
+    return side;
+  }
+
+  function spotFull(box, kind, now, sp) {
+    var live = kind !== "idle";
+    var here = !!now && (live ? !!now.device && !now.on_board : !now.device);
+    var left = box.appendChild(el("div", "sp-left"));
+    var np = left.appendChild(el("div", "sp-np"));
+    np.appendChild(spotImage("sp-cover", coverUrl(now)));
+    var head = np.appendChild(el("div", "sp-head"));
+    head.appendChild(el("div", "sp-track", live ? now.track : IDLE_TEXT));
+    if (live) {
+      var pl = playingPlaylist(now);
+      var device = deviceText(now);
+      if (now.artist) head.appendChild(el("div", "sp-artist", now.artist));
+      if (now.album) head.appendChild(el("div", "sp-album", now.album));
+      if (pl && pl.name) head.appendChild(el("div", "sp-from", "From " + pl.name));
+      if (device) head.appendChild(el("div", "sp-device", device));
+    }
+    var controls = left.appendChild(el("div", "sp-controls"));
+    if (live) {
+      var prog = controls.appendChild(el("div", "sp-progress"));
+      prog.appendChild(seekSlider());
+      var time = prog.appendChild(el("span", "sp-time"));
+      time.appendChild(el("span", "sp-elapsed", "0:00"));
+      time.appendChild(document.createTextNode(" / "));
+      time.appendChild(el("span", "sp-total", formatMs(now.duration_ms)));
+      controls.appendChild(wordTransport(kind));
+      var modes = controls.appendChild(modeRow());
+      if (here) modes.appendChild(playHere());
+    } else if (here) {
+      controls.appendChild(el("div", "sp-transport")).appendChild(playHere());
+    }
+    controls.appendChild(live ? volumeRow(now, sp) : speakerButton(sp));
+    box.appendChild(spotTabs(sp, now));
   }
 
   function spotBody(layout, kind, now, sp) {
@@ -819,60 +909,67 @@
     var live = kind !== "idle";
     var here = !!now && (live ? !!now.device && !now.on_board : !now.device);
     var device = live ? deviceText(now) : null;
-    var cover = spotImage("sp-cover", coverUrl(now));
-    var left = layout === "full" ? box.appendChild(el("div", "sp-left")) : box;
-    left.appendChild(cover);
-    if (layout === "tile") {
+    if (layout === "full") {
+      spotFull(box, kind, now, sp);
+    } else if (layout === "tile") {
+      var cover = box.appendChild(spotImage("sp-cover", coverUrl(now)));
       if (live) cover.appendChild(here ? playHere() : toggleButton(kind));
       else if (here) cover.appendChild(playHere());
       box.appendChild(el("div", "sp-track", live ? now.track : IDLE_TEXT));
       if (device) box.appendChild(el("div", "sp-device", device));
     } else {
+      box.appendChild(spotImage("sp-cover", coverUrl(now)));
       var info = el("div", "sp-info");
-      var head = (layout === "full" ? left : info).appendChild(el("div", "sp-head"));
+      var head = info.appendChild(el("div", "sp-head"));
       var controls = info.appendChild(el("div", "sp-controls"));
       head.appendChild(el("div", "sp-track", live ? now.track : IDLE_TEXT));
       if (live && now.artist) head.appendChild(el("div", "sp-artist", now.artist));
       if (device) head.appendChild(el("div", "sp-device", device));
-      if (live && layout === "full") {
-        var prog = el("div", "sp-progress");
-        prog.appendChild(el("span", "sp-elapsed", "0:00"));
-        prog.appendChild(seekSlider());
-        prog.appendChild(el("span", "sp-total", formatMs(now.duration_ms)));
-        controls.appendChild(prog);
-      }
       if (live) controls.appendChild(transport(kind));
-      if (live && layout === "full") controls.appendChild(modeRow(now));
       if (here) controls.appendChild(el("div", "sp-transport")).appendChild(playHere());
-      if (layout === "full") {
-        if (live) {
-          var known = typeof now.volume === "number";
-          var vol = el("div", "sp-volume");
-          vol.appendChild(spotButton("vol-down", "Volume down", null, "-")).disabled = !known;
-          var slider = vol.appendChild(el("input", "sp-volslider"));
-          slider.type = "range";
-          slider.min = "0";
-          slider.max = "100";
-          slider.step = "1";
-          slider.setAttribute("aria-label", "Volume");
-          slider.disabled = !known;
-          vol.appendChild(spotButton("vol-up", "Volume up", null, "+")).disabled = !known;
-          vol.appendChild(el("span", "sp-vol", known ? now.volume + "%" : "--%"));
-          controls.appendChild(vol);
-        }
-        controls.appendChild(speakerButton(sp));
-      }
       box.appendChild(info);
-      if (layout === "full") {
-        var side = el("div", "sp-side");
-        side.appendChild(el("div", "sp-label", "Playlists"));
-        side.appendChild(playlistRows(sp.shown));
-        box.appendChild(side);
-      }
     }
     var msg = sp.note || staleText(now);
     if (msg) box.appendChild(el("p", "sp-msg", msg));
     return box;
+  }
+
+  var SP_LISTS = [["queue", ".sp-queue"], ["playlists", ".sp-pls"]];
+
+  function keepListScroll(card, body) {
+    var mem = card.spScroll || (card.spScroll = {});
+    SP_LISTS.forEach(function (l) {
+      var ul = body.querySelector(l[1]);
+      if (ul && !ul.hidden) mem[l[0]] = ul.scrollTop;
+    });
+  }
+
+  function restoreListScroll(card, body) {
+    var mem = card.spScroll || {};
+    SP_LISTS.forEach(function (l) {
+      var ul = body.querySelector(l[1]);
+      if (ul && !ul.hidden && mem[l[0]]) ul.scrollTop = mem[l[0]];
+    });
+  }
+
+  function showTab(card, body, tab) {
+    var tabs = body.querySelectorAll(".sp-tab");
+    if (!tabs.length) return;
+    var open = tab === "playlists" ? "playlists" : "queue";
+    var mem = card.spScroll || (card.spScroll = {});
+    Array.prototype.forEach.call(tabs, function (b) {
+      var on = b.getAttribute("data-tab") === open;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    SP_LISTS.forEach(function (l) {
+      var ul = body.querySelector(l[1]);
+      var show = l[0] === open;
+      if (!ul || ul.hidden === !show) return;
+      if (!ul.hidden) mem[l[0]] = ul.scrollTop;
+      ul.hidden = !show;
+      if (show) ul.scrollTop = mem[l[0]] || 0;
+    });
   }
 
   function renderSpotify(card, widget, ctx) {
@@ -883,12 +980,12 @@
     var full = layout === "full";
     var sig = JSON.stringify([layout, kind, kind === "unlinked" || !now ? null : [now.track, now.artist, now.cover,
       now.duration_ms, typeof now.volume === "number", now.device, !!now.on_board, staleText(now)],
-      full ? [sp.shown || [], speakerOn(sp.sound), !!sp.connecting] : null, sp.note || null]);
+      full ? [sp.shown || [], speakerOn(sp.sound), !!sp.connecting, sp.queue || null,
+        now ? [now.album || null, playingPlaylist(now)] : null] : null, sp.note || null]);
     var body = card.querySelector(".sp");
     var held = sp.dragging && modesOn(now) && body && body.querySelector(".sp-seek");
     if (!body || (body.getAttribute("data-sig") !== sig && !held)) {
-      var oldList = body && body.querySelector(".sp-pls");
-      var scroll = oldList ? oldList.scrollTop : 0;
+      if (body) keepListScroll(card, body);
       var oldImg = body && body.querySelector(".sp-cover img");
       if (body) card.removeChild(body);
       body = spotBody(layout, kind, now, sp);
@@ -898,14 +995,11 @@
         newImg.parentNode.replaceChild(oldImg, newImg);
       }
       card.appendChild(body);
-      var list = body.querySelector(".sp-pls");
-      if (list) list.scrollTop = scroll;
+      restoreListScroll(card, body);
     }
+    showTab(card, body, sp.tab);
     var slider = body.querySelector(".sp-volslider");
-    if (slider && typeof now.volume === "number") {
-      slider.value = String(now.volume);
-      body.querySelector(".sp-vol").textContent = now.volume + "%";
-    }
+    if (slider && typeof now.volume === "number") slider.value = String(now.volume);
     showModes(body, now);
     var seek = body.querySelector(".sp-seek");
     if (!seek) return;
@@ -980,7 +1074,7 @@
         WIDGETS.spotify.update(card, widget, ctx);
       },
       update: renderSpotify,
-      title: function () { return "Spotify"; },
+      title: function (widget) { return isFull(widget) ? null : "Spotify"; },
     },
   };
 
@@ -1060,7 +1154,7 @@
   var drag = null;
   var sliding = false;
   var spot = { on: false, seq: 0, polls: 0, timer: null, tick: null, now: null, at: 0, shown: [], sound: null,
-    note: null, noteTimer: null, connecting: false, fails: 0 };
+    note: null, noteTimer: null, connecting: false, fails: 0, queue: null, tab: "queue" };
   var spotifySend = P.commands(spotifyNote, function () {
     clearTimeout(spot.timer);
     if (spot.on) spot.timer = setTimeout(pollSpotify, SPOTIFY_AFTER_TAP_MS);
@@ -1113,6 +1207,8 @@
         sound: spot.sound,
         note: spot.note,
         connecting: spot.connecting,
+        queue: spot.queue,
+        tab: spot.tab,
         dragging: spotModes.dragging(),
       },
       now: now,
@@ -1139,7 +1235,9 @@
     card.setAttribute("data-kind", widget.kind);
     card.setAttribute("data-size", widget.w + "x" + widget.h);
     var def = WIDGETS[widget.kind];
-    card.appendChild(el("h2", "", def ? def.title(widget, ctx) : "Widget"));
+    var title = def ? def.title(widget, ctx) : "Widget";
+    if (title === null) card.classList.add("nohead");
+    else card.appendChild(el("h2", "", title));
     grid.appendChild(card);
     if (!def) message(card, "This widget is not available.");
     else if (failedFor(widget)) message(card, "Could not load. Trying again soon.");
@@ -1189,7 +1287,8 @@
       var def = WIDGETS[w.kind];
       var card = cards[i];
       if (!def || !card || failedFor(w)) return;
-      card.querySelector("h2").textContent = def.title(w, ctx);
+      var head = card.querySelector(":scope > h2");
+      if (head) head.textContent = def.title(w, ctx);
       def.update(card, w, ctx);
     });
   }
@@ -1230,7 +1329,7 @@
     });
   }
 
-  function pollSpotify() {
+  function pollSpotify(withQueue) {
     var seq = ++spot.seq;
     clearTimeout(spot.timer);
     spot.timer = null;
@@ -1248,12 +1347,19 @@
         reason: "unreachable" });
       spot.at = Date.now();
     })];
-    if (spotifyWidgets().some(isFull) && spot.polls % SPOTIFY_EXTRA_EVERY === 0) {
+    var full = spotifyWidgets().some(isFull);
+    var extra = full && spot.polls % SPOTIFY_EXTRA_EVERY === 0;
+    if (extra) {
       jobs.push(getJSON("/api/spotify/shown").then(function (shown) {
         if (seq === spot.seq) spot.shown = shown;
       }));
       jobs.push(getJSON("/api/sound/status").then(function (sound) {
         if (seq === spot.seq && !spot.connecting) spot.sound = sound;
+      }));
+    }
+    if (extra || (full && withQueue === true)) {
+      jobs.push(getJSON("/api/spotify/queue").then(function (queue) {
+        if (seq === spot.seq) spot.queue = queue;
       }));
     }
     spot.polls++;
@@ -1265,7 +1371,7 @@
   }
 
   function onSpotifyChanged() {
-    if (spot.on) pollSpotify();
+    if (spot.on) pollSpotify(true);
   }
 
   function onHello() {
@@ -1345,6 +1451,9 @@
     var action = btn.getAttribute("data-sp");
     if (action === "speaker") {
       toggleSpeaker();
+    } else if (action === "tab") {
+      spot.tab = btn.getAttribute("data-tab");
+      renderSpotifyCards();
     } else if (action === "toggle") {
       var playing = !!now.playing;
       now.progress_ms = progressAt(now, Date.now() - spot.at);

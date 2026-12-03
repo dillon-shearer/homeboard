@@ -11,7 +11,7 @@ import pytest
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
-from app import routes_sound, spotify, weather
+from app import events, routes_sound, spotify, weather
 from app.main import create_app
 from tests.chrome import api, api_at, needs_chrome, needs_node
 from tests.test_control_panel import DOWN as PANEL_DOWN
@@ -1255,9 +1255,17 @@ def test_brightness_dims_and_survives_a_swipe(chrome, server):
     assert reloaded["dim"] == pytest.approx(0.6, abs=0.02)
 
 
+SP_QUEUE = [
+    {"uri": "u1", "title": "Paper Boats", "artist": "Juniper Vale", "cover": _png((120, 40, 40))},
+    {"uri": "u2", "title": "Night Bus Home", "artist": "The Lanterns", "cover": None},
+    {"uri": "u3", "title": "Corner Shop", "artist": "Mara Finch", "cover": _png((40, 40, 120))},
+]
+
+
 class FakeSpotify:
     def __init__(self):
-        self.now = _playing()
+        self.now = _playing(playlist={"id": "pl-road", "name": "Road trip"})
+        self.queue = {"linked": True, "now": None, "songs": SP_QUEUE}
         self.calls = []
         self.fail = {}
         self.connected = False
@@ -1282,6 +1290,10 @@ class FakeSpotify:
         if name in self.fail:
             raise spotify.SpotifyError(409, self.fail[name])
         return {"linked": True, "ok": True}
+
+    def queue_reply(self, data_dir):
+        self.calls.append(("GET", "/api/spotify/queue"))
+        return self.queue
 
     def play_playlist(self, data_dir, playlist_id):
         self.calls.append(("POST", "/api/spotify/play-playlist", playlist_id))
@@ -1314,6 +1326,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(spotify, "control", fake_api.control)
     monkeypatch.setattr(spotify, "play_playlist", fake_api.play_playlist)
     monkeypatch.setattr(spotify, "play_here", fake_api.play_here)
+    monkeypatch.setattr(spotify, "queue", fake_api.queue_reply)
     monkeypatch.setattr(routes_sound, "helper", fake_api.helper)
     return fake_api
 
@@ -1336,14 +1349,24 @@ SP_CARD = """JSON.stringify((() => {
     const r = n.getBoundingClientRect();
     return r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1;
   }).map(n => n.className);
-  const small = [...c.querySelectorAll('.sp-btn, .sp-pl')].filter(b => {
+  const small = [...c.querySelectorAll('.sp-btn, .sp-pl')].filter(b => b.getClientRects().length).filter(b => {
     const r = b.getBoundingClientRect();
     return r.height < 48 || r.width < 48;
   }).map(b => b.className);
   return {title: document.getElementById('title').textContent, size: c.getAttribute('data-size'),
     h2: q('h2'), layout: c.querySelector('.sp') ? c.querySelector('.sp').className : null,
     track: q('.sp-track'), artist: q('.sp-artist'), elapsed: q('.sp-elapsed'), total: q('.sp-total'),
-    vol: q('.sp-vol'), speaker: q('.sp-speaker'), msg: q('.sp-msg'), text: q('.tv-msg'),
+    album: q('.sp-album'), from: q('.sp-from'), device: q('.sp-device'), time: q('.sp-time'),
+    vol: c.querySelector('.sp-volslider') ? (c.querySelector('.sp-volslider').disabled ? '--%' :
+      c.querySelector('.sp-volslider').value + '%') : null,
+    speaker: c.querySelector('.sp-speaker') ? c.querySelector('.sp-speaker').getAttribute('aria-label') : null,
+    msg: q('.sp-msg'), text: q('.tv-msg'),
+    tabs: [...c.querySelectorAll('.sp-tab')].map(b => [b.textContent, b.getAttribute('aria-pressed')]),
+    queue: [...c.querySelectorAll('.sp-queue:not([hidden]) li')].map(li => li.textContent),
+    queueThumbs: c.querySelectorAll('.sp-queue:not([hidden]) li .sp-thumb').length,
+    shownRows: [...c.querySelectorAll('.sp-pls:not([hidden]) [data-playlist]')].map(b => b.textContent),
+    cur: [...c.querySelectorAll('[data-playlist]')].filter(b => getComputedStyle(b).backgroundColor ===
+      'rgb(0, 0, 128)' && getComputedStyle(b).color === 'rgb(255, 255, 255)').map(b => b.getAttribute('data-playlist')),
     toggle: c.querySelector('.sp-toggle') ? c.querySelector('.sp-toggle').getAttribute('aria-label') : null,
     toggleOnCover: !!c.querySelector('.sp-cover .sp-toggle'),
     transport: [...c.querySelectorAll('.sp-transport .sp-btn')].map(b => b.getAttribute('data-sp')),
@@ -1356,10 +1379,12 @@ SP_HIDE = """Object.defineProperty(document, 'visibilityState', {get: () => '%s'
 document.dispatchEvent(new Event('visibilitychange'))"""
 
 
-SP_PRESS = """(b => { b.click(); return [b.textContent, b.classList.contains('on')]; })(
+SP_PRESS = """(b => { b.click(); return [b.getAttribute('aria-label'), b.innerText.trim(),
+  b.getAttribute('aria-pressed') === 'true' && b.classList.contains('on')]; })(
   document.querySelector('[data-sp="%s"]'))"""
 
-SP_MODE = """(b => [b.textContent, b.classList.contains('on')])(
+SP_MODE = """(b => [b.getAttribute('aria-label'), b.innerText.trim(),
+  b.getAttribute('aria-pressed') === 'true' && b.classList.contains('on')])(
   document.querySelector('[data-sp="%s"]'))"""
 
 SP_SEEK = """JSON.stringify((s => {
@@ -1411,15 +1436,38 @@ def test_spotify_card_layout_per_size(chrome, server, fake):
     chrome.size(1024, 600)
     _show_screen(server, ids[(2, 2)])
     chrome.send("Page.navigate", {"url": f"{server}/tv"})
-    full = _sp_card(chrome, "Music 2x2", lambda o: o["rows"] and o["speaker"] and o["coverImg"])
-    assert full["h2"] == "Spotify" and "sp-full" in full["layout"] and "playing" in full["layout"]
+    full = _sp_card(
+        chrome, "Music 2x2", lambda o: o["rows"] and o["speaker"] and o["coverImg"] and o["queueThumbs"]
+    )
+    assert full["h2"] is None and "sp-full" in full["layout"] and "playing" in full["layout"]
     assert full["track"] == "Here Comes the Sun" and full["artist"] == "The Beatles"
-    assert full["elapsed"] in ("1:05", "1:06", "1:07") and full["total"] == "3:05"
+    assert full["album"] == "Abbey Road" and full["from"] == "From Road trip"
+    assert full["device"] == "Playing on Home Board"
+    assert full["time"] in ("1:05 / 3:05", "1:06 / 3:05", "1:07 / 3:05")
     assert full["transport"] == ["previous", "toggle", "next"] and full["toggle"] == "Pause"
+    assert chrome.eval(
+        "[...document.querySelectorAll('.sp-transport .sp-btn')].map(b => b.textContent).join()"
+    ) == "Back,Pause,Next"
     assert full["vol"] == "40%" and full["speaker"] == "Speaker not connected"
+    assert full["tabs"] == [["Queue", "true"], ["Playlists", "false"]]
+    assert full["queue"] == [f"{q['title']} - {q['artist']}" for q in SP_QUEUE]
+    assert full["queueThumbs"] == len(SP_QUEUE) and full["shownRows"] == []
     assert [r[0] for r in full["rows"]] == [p["id"] for p in SP_SHOWN]
-    assert full["rows"][0][1] == "Road trip"
+    assert full["rows"][0][1] == "Road trip" and full["cur"] == ["pl-road"]
     assert full["out"] == [] and full["small"] == []
+    _sp_tap(chrome, '[data-tab="playlists"]')
+    tab = _sp_card(chrome, "Music 2x2", lambda o: o["shownRows"])
+    assert tab["tabs"] == [["Queue", "false"], ["Playlists", "true"]] and tab["queue"] == []
+    assert tab["shownRows"][0] == "Road trip"
+    polled = len(fake.sent("GET", "/api/spotify/now"))
+    fake.now = _playing(playlist=None)
+    events.publish("spotify_changed")
+    _sp_until(lambda: len(fake.sent("GET", "/api/spotify/now")) > polled, "the next poll")
+    tab = _sp_card(chrome, "Music 2x2", lambda o: o["cur"] == [] and o["from"] is None)
+    assert tab["tabs"] == [["Queue", "false"], ["Playlists", "true"]]
+    assert len(tab["shownRows"]) == len(SP_SHOWN)
+    queue_calls = len(fake.sent("GET", "/api/spotify/queue"))
+    assert queue_calls >= 2
 
     for (w, h), title in [((2, 1), "Music 2x1"), ((1, 2), "Music 1x2")]:
         _show_screen(server, ids[(w, h)])
@@ -1427,14 +1475,16 @@ def test_spotify_card_layout_per_size(chrome, server, fake):
         assert out["size"] == f"{w}x{h}" and out["artist"] == "The Beatles"
         assert out["transport"] == ["previous", "toggle", "next"] and out["coverImg"]
         assert out["rows"] == [] and out["vol"] is None and out["speaker"] is None
-        assert out["elapsed"] is None
+        assert out["elapsed"] is None and out["h2"] == "Spotify" and out["tabs"] == []
         assert out["out"] == [] and out["small"] == [], title
 
     _show_screen(server, ids[(1, 1)])
     tile = _sp_card(chrome, "Music 1x1", lambda o: o["track"] == "Here Comes the Sun")
     assert tile["toggleOnCover"] and tile["toggle"] == "Pause" and tile["coverImg"]
     assert tile["transport"] == [] and tile["rows"] == [] and tile["artist"] is None
-    assert tile["out"] == [] and tile["small"] == []
+    assert tile["out"] == [] and tile["small"] == [] and tile["h2"] == "Spotify"
+    chrome.wait("window.__inflight === 0")
+    assert len(fake.sent("GET", "/api/spotify/queue")) == queue_calls
 
 
 @needs_chrome
@@ -1486,6 +1536,7 @@ def test_spotify_taps_send_controls(chrome, server, fake, tmp_path):
     _sp_until(lambda: fake.sent("POST", "/api/spotify/play"), "the play call")
     fake.now = _playing()
 
+    _sp_tap(chrome, '[data-tab="playlists"]')
     _sp_tap(chrome, '[data-playlist="pl-kids"]')
     _sp_until(lambda: fake.sent("POST", "/api/spotify/play-playlist"), "the playlist call")
     assert fake.sent("POST", "/api/spotify/play-playlist")[0][2] == "pl-kids"
@@ -1514,19 +1565,20 @@ def test_spotify_taps_send_controls(chrome, server, fake, tmp_path):
     chrome.wait("window.__inflight === 0")
     chrome.eval("window.__sent = []")
     fake.fail["shuffle"] = "no active device"
-    assert chrome.eval(SP_PRESS % "shuffle") == ["Shuffle", True]
+    assert chrome.eval(SP_PRESS % "shuffle") == ["Shuffle", "", True]
     _sp_card(chrome, "Music 2x2", lambda o: o["msg"] == "no active device")
-    assert chrome.eval(SP_MODE % "shuffle") == ["Shuffle", False]
+    assert chrome.eval(SP_MODE % "shuffle") == ["Shuffle", "", False]
     del fake.fail["shuffle"]
-    assert chrome.eval(SP_PRESS % "shuffle") == ["Shuffle", True]
+    assert chrome.eval(SP_PRESS % "shuffle") == ["Shuffle", "", True]
     _sp_until(lambda: len(fake.sent("PUT", "/api/spotify/shuffle")) == 2, "the shuffle calls")
     assert [c[2] for c in fake.sent("PUT", "/api/spotify/shuffle")] == [{"state": "true"}] * 2
     sent = json.loads(chrome.eval("JSON.stringify(window.__sent)"))
     assert [c["body"] for c in sent if c["url"] == "/api/spotify/shuffle"] == [{"on": True}] * 2
-    assert chrome.eval(SP_MODE % "shuffle") == ["Shuffle", True]
+    assert chrome.eval(SP_MODE % "shuffle") == ["Shuffle", "", True]
 
     texts = [chrome.eval(SP_PRESS % "repeat") for _ in range(3)]
-    assert texts == [["Repeat all", True], ["Repeat one", True], ["Repeat", False]]
+    assert texts == [["Repeat", "", True], ["Repeat", "1", True], ["Repeat", "", False]]
+    assert chrome.eval(SP_MODE % "repeat") == ["Repeat", "", False]
     _sp_until(lambda: len(fake.sent("PUT", "/api/spotify/repeat")) == 3, "the repeat calls")
     states = [c[2]["state"] for c in fake.sent("PUT", "/api/spotify/repeat")]
     assert states == ["context", "track", "off"]
@@ -1567,6 +1619,10 @@ def test_spotify_polls_only_while_shown_and_visible(chrome, server, fake):
     chrome.send("Page.navigate", {"url": f"{server}/tv"})
     _sp_card(chrome, "Music 2x1", lambda o: o["track"] == "Here Comes the Sun")
     chrome.wait("__test.waiting(15000) > 0 && window.__inflight === 0")
+    before = polls()
+    events.publish("spotify_changed")
+    _sp_until(lambda: polls() > before, "the changed poll")
+    chrome.wait("window.__inflight === 0")
     first = polls()
     chrome.eval("__test.fire(15000)")
     _sp_until(lambda: polls() > first, "the next poll")
@@ -1590,3 +1646,4 @@ def test_spotify_polls_only_while_shown_and_visible(chrome, server, fake):
     assert polls() == hidden
     chrome.eval(SP_HIDE % "visible")
     _sp_until(lambda: polls() > hidden, "polling to resume")
+    assert fake.sent("GET", "/api/spotify/queue") == []
