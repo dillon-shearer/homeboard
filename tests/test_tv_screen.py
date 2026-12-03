@@ -682,6 +682,15 @@ def test_tapping_tv_rows_ticks_items_and_swipes_do_not(chrome, server):
     reverted = _until(lambda: _json(chrome, row), lambda r: r and not r["done"])
     assert api.patch(f"{server}/api/widgets/{widget['id']}", json={"h": 1}).status_code == 200
     small = _until(lambda: _json(chrome, HEIGHTS), lambda o: o["condensed"])
+    chrome.eval(
+        "(() => { const f = window.fetch, t = window.setTimeout; let failed = false;"
+        " window.setTimeout = (fn, ms) => t(fn, ms === 30000 ? 100 : ms);"
+        " window.fetch = (u, o) => { if (failed || String(u) !== '/api/lists') return f(u, o);"
+        " failed = true; return Promise.resolve(new Response('', {status: 500})); }; })()"
+    )
+    late = api.post(f"{server}/api/lists/{publix}/items", json={"text": "Limes"}).json()
+    retried = _until(lambda: _json(chrome, ROW % late["id"]), bool)
+    assert retried
     assert ticked and ticked["done"] and ticked_s < 1
     assert api_on is True
     assert unticked and not unticked["done"] and api_off is False
