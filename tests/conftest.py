@@ -12,8 +12,8 @@ for _name in ("TEMP", "TMP", "TMPDIR"):
     os.environ[_name] = str(SCRATCH)
 tempfile.tempdir = None
 
-from app import nightdim, spotify  # noqa: E402
-from tests.chrome import browser, chrome, server  # noqa: E402, F401
+from app import nightdim, spotify
+from tests.chrome import browser, chrome, server  # noqa: F401
 
 
 @pytest.fixture(autouse=True)

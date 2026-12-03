@@ -279,9 +279,7 @@ _touch_clock = [0.0]
 
 def touch(cdp: Cdp, kind: str, points: list) -> None:
     _touch_clock[0] = max(_touch_clock[0] + 0.02, time.time())
-    cdp.call(
-        "Input.dispatchTouchEvent", type=kind, touchPoints=points, timestamp=_touch_clock[0]
-    )
+    cdp.call("Input.dispatchTouchEvent", type=kind, touchPoints=points, timestamp=_touch_clock[0])
 
 
 SCREEN_NAMES = ["Kitchen", "Calendar", "Lists", "Music", "Weather", "Hall", "Living room wall"]

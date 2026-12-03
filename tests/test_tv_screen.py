@@ -1449,7 +1449,9 @@ def test_spotify_card_layout_per_size(chrome, server, fake):
     _show_screen(server, ids[(2, 2)])
     chrome.send("Page.navigate", {"url": f"{server}/tv"})
     full = _sp_card(
-        chrome, "Music 2x2", lambda o: o["rows"] and o["speaker"] and o["coverImg"] and o["queueThumbs"]
+        chrome,
+        "Music 2x2",
+        lambda o: o["rows"] and o["speaker"] and o["coverImg"] and o["queueThumbs"],
     )
     assert full["h2"] is None and "sp-full" in full["layout"] and "playing" in full["layout"]
     assert full["track"] == "Here Comes the Sun" and full["artist"] == "The Beatles"
@@ -1457,9 +1459,12 @@ def test_spotify_card_layout_per_size(chrome, server, fake):
     assert full["device"] == "Playing on Home Board"
     assert full["time"] in ("1:05 / 3:05", "1:06 / 3:05", "1:07 / 3:05")
     assert full["transport"] == ["previous", "toggle", "next"] and full["toggle"] == "Pause"
-    assert chrome.eval(
-        "[...document.querySelectorAll('.sp-transport .sp-btn')].map(b => b.textContent).join()"
-    ) == "Back,Pause,Next"
+    assert (
+        chrome.eval(
+            "[...document.querySelectorAll('.sp-transport .sp-btn')].map(b => b.textContent).join()"
+        )
+        == "Back,Pause,Next"
+    )
     assert full["vol"] == "40%" and full["speaker"] == "Speaker not connected"
     assert full["tabs"] == [["Queue", "true"], ["Playlists", "false"]]
     assert full["queue"] == [f"{q['title']} - {q['artist']}" for q in SP_QUEUE]

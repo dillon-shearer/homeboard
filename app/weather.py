@@ -1,3 +1,4 @@
+import http.client
 import json
 import logging
 import re
@@ -61,7 +62,7 @@ UNKNOWN = ("Unknown", "cloud")
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
 _last_fail: dict[Path, datetime] = {}
-FAILURES = (OSError, ValueError, LookupError, TypeError, sqlite3.Error)
+FAILURES = (OSError, ValueError, LookupError, TypeError, sqlite3.Error, http.client.HTTPException)
 
 
 def fetch_json(url: str):

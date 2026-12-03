@@ -438,7 +438,9 @@ def test_control_panel_photo_controls(chrome, server, helper):
     assert held == ids[0]
     assert resume_label == "Pause"
     assert after_expiry == "Pause"
-    assert hide_sent == [{"method": "PATCH", "url": f"/api/photos/{ids[2]}", "body": {"enabled": False}}]
+    assert hide_sent == [
+        {"method": "PATCH", "url": f"/api/photos/{ids[2]}", "body": {"enabled": False}}
+    ]
     assert enabled[ids[2]] is False
     assert hidden_note == "Hidden. Turn it back on from the phone Photos page."
     assert errors == []
