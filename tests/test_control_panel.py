@@ -7,8 +7,8 @@ import pytest
 from fastapi.responses import JSONResponse
 from PIL import Image
 
-from app import routes_sound
-from tests.chrome import api, needs_chrome, needs_node
+from app import routes_sound, spotify
+from tests.chrome import api, layout_problems, needs_chrome, needs_node
 from tests.test_caption_lifetime import DISPLAY_JS
 
 
@@ -111,8 +111,21 @@ def _load(chrome, server):
     chrome.wait("window.__test && __test.heard('hello') > 0 && window.__inflight === 0")
 
 
+MUSIC = {
+    "linked": True,
+    "playing": True,
+    "on_board": False,
+    "track": "Bohemian Rhapsody - Remastered 2011 Edition With A Very Long Title",
+    "artist": "Queen",
+    "volume": 45,
+    "device": "Kitchen phone",
+}
+FORCED = "#control-panel .cp-screens { margin-bottom: -120px; }"
+
+
 @needs_chrome
-def test_control_panel_screens_speaker_and_brightness(chrome, server, helper):
+def test_control_panel_screens_speaker_and_brightness(chrome, server, helper, monkeypatch):
+    monkeypatch.setattr(spotify, "now_playing", lambda data_dir, fresh=False: MUSIC)
     extra = api.post(f"{server}/api/screens", json={"name": "Kitchen"}).json()
     for n in range(8 - len(api.get(f"{server}/api/screens").json())):
         api.post(f"{server}/api/screens", json={"name": f"Room {n}"})
@@ -130,6 +143,26 @@ def test_control_panel_screens_speaker_and_brightness(chrome, server, helper):
     _touch(chrome, "touchEnd", [])
     chrome.wait(OPEN)
     chrome.wait("getComputedStyle(document.getElementById('cp-shade')).opacity === '0.6'")
+    chrome.wait(
+        "!document.getElementById('cp-now').hidden && "
+        "!document.getElementById('cp-now-here').hidden && "
+        "!document.getElementById('cp-photos').hidden"
+    )
+    chrome.eval(
+        "(n => { n.textContent = 'Hidden. Turn it back on from the phone Photos page.';"
+        " n.hidden = false; })(document.getElementById('cp-photo-note'))"
+    )
+    worst = layout_problems(chrome, "#control-panel")
+    chrome.eval(
+        "(s => { s.id = 'forced'; s.textContent = " + repr(FORCED) + ";"
+        " document.head.appendChild(s); })(document.createElement('style'))"
+    )
+    forced = layout_problems(chrome, "#control-panel")
+    chrome.eval(
+        "document.getElementById('forced').remove();"
+        " document.getElementById('cp-photo-note').hidden = true"
+    )
+    unforced = layout_problems(chrome, "#control-panel")
     shade = chrome.eval(
         "(() => { const s = document.getElementById('cp-shade'), r = s.getBoundingClientRect(),"
         " p = document.getElementById('control-panel').getBoundingClientRect();"
@@ -189,6 +222,9 @@ def test_control_panel_screens_speaker_and_brightness(chrome, server, helper):
     settings = api.get(f"{server}/api/settings").json()
     errors = chrome.eval("window.__errors")
 
+    assert worst == [], "; ".join(worst)
+    assert any(p.endswith("overlaps cp-screens") for p in forced), forced
+    assert unforced == [], unforced
     assert sideways_hidden is True
     assert strip_open is True and strip_channel == "photos" and strip_sent == []
     assert 0.2 <= half_shade <= 0.4
