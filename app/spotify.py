@@ -68,10 +68,11 @@ class NotLinked(Exception):
 
 
 class SpotifyError(Exception):
-    def __init__(self, status: int, detail: str):
+    def __init__(self, status: int, detail: str, spotify: int | None = None):
         super().__init__(detail)
         self.status = status
         self.detail = detail
+        self.spotify = spotify
 
 
 _tls = None
@@ -316,7 +317,9 @@ def api(data_dir, method: str, path: str, payload=None, query=None):
         if isinstance(message, dict):
             message = message.get("message")
         player = path.startswith("/me/player") and status == 403
-        raise SpotifyError(409 if player else 502, str(message or f"spotify error {status}"))
+        raise SpotifyError(
+            409 if player else 502, str(message or f"spotify error {status}"), status
+        )
     return data
 
 
@@ -809,7 +812,7 @@ def jump(data_dir, uri: str, index: int) -> dict:
 def _playlist_rest(data_dir, o, songs) -> list[dict]:
     have = {o["now"]["uri"], *(s["uri"] for s in songs), *o["removed"]}
     found = []
-    url = f"/playlists/{o['playlist']['id']}/tracks"
+    url = f"/playlists/{o['playlist']['id']}/items"
     query = {"limit": 100}
     pages = 0
     while url and pages < PLAYLIST_PAGES:
@@ -837,8 +840,17 @@ def _playlist_rest(data_dir, o, songs) -> list[dict]:
 
 def _hand_over(data_dir, o, index) -> None:
     songs = o["songs"][index:]
+    full = True
     if o["playlist"] and not o["full"]:
-        songs += _playlist_rest(data_dir, o, songs)
+        try:
+            songs += _playlist_rest(data_dir, o, songs)
+        except (OSError, SpotifyError) as e:
+            full = False
+            log.warning(
+                "spotify playlist songs failed, handing over the board order only: %s %s",
+                getattr(e, "spotify", None) or getattr(e, "status", None),
+                e,
+            )
     songs = songs[:HANDOVER_MAX]
     query = {"device_id": o["device"]} if o["device"] else None
     if not songs:
@@ -852,7 +864,7 @@ def _hand_over(data_dir, o, index) -> None:
         songs=songs[1:],
         spotify=[s["uri"] for s in songs[1:]],
         shuffle=False,
-        full=True,
+        full=full,
         undo=None,
         grace=_clock() + HANDOVER_GRACE_S,
     )
