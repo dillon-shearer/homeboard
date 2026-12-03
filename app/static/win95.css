@@ -184,6 +184,11 @@
   padding: 5px 13px 3px 15px;
 }
 
+.w95-btn.down:not(:disabled) {
+  border-color: var(--w95-dark) var(--w95-light) var(--w95-light) var(--w95-dark);
+  box-shadow: inset 1px 1px 0 var(--w95-shadow), inset -1px -1px 0 #dfdfdf;
+}
+
 .w95-btn.default {
   outline: 1px solid var(--w95-dark);
   outline-offset: 0;
