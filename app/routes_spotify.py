@@ -1,3 +1,4 @@
+import logging
 import os
 from typing import Literal
 
@@ -8,6 +9,8 @@ from pydantic import BaseModel, Field
 from app import db, events, routes_sound, spotify
 from app.auth import is_tunnel
 from app.routes_photos import Conn
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/spotify")
 
@@ -76,6 +79,14 @@ def _call(fn, *args):
     except spotify.NotLinked as e:
         return {"linked": False, "reason": str(e)}
     except spotify.SpotifyError as e:
+        if e.status != 409:
+            log.warning(
+                "spotify %s failed: %s %s (spotify %s)",
+                getattr(fn, "__name__", fn),
+                e.status,
+                e.detail,
+                e.spotify,
+            )
         return JSONResponse({"detail": e.detail}, status_code=e.status)
     except OSError:
         return JSONResponse({"detail": "spotify unreachable"}, status_code=503)

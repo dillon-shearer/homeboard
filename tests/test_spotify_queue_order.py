@@ -133,7 +133,7 @@ def test_playlist_handover_adds_the_songs_spotify_did_not_report(board, fake):
         200,
         {"currently_playing": _track(0), "queue": [_track(n) for n in range(1, 21)]},
     )
-    fake.routes[("GET", "/playlists/abc/tracks")] = (
+    fake.routes[("GET", "/playlists/abc/items")] = (
         200,
         {"items": [{"track": _track(n)} for n in range(30)], "next": None},
     )
@@ -145,7 +145,7 @@ def test_playlist_handover_adds_the_songs_spotify_did_not_report(board, fake):
 def test_playlist_is_still_reported_after_a_handover(board, fake):
     board.put("/api/spotify/shown", json=[{"id": "abc", "name": "Road trip", "cover": None}])
     fake.routes[("GET", "/me/player")] = (200, _player(0, PLAYLIST))
-    fake.routes[("GET", "/playlists/abc/tracks")] = (200, {"items": [], "next": None})
+    fake.routes[("GET", "/playlists/abc/items")] = (200, {"items": [], "next": None})
     _move(board, C, 2, 0)
     _ended(board, fake, 1, context=PLAYLIST)
     assert _plays(fake) == [[C, A, B, D]]
@@ -184,7 +184,7 @@ def _playlist_of_30(fake, shuffle=False):
         200,
         {"currently_playing": _track(0), "queue": [_track(n) for n in range(1, 21)]},
     )
-    fake.routes[("GET", "/playlists/abc/tracks")] = (
+    fake.routes[("GET", "/playlists/abc/items")] = (
         200,
         {"items": [{"track": _track(n)} for n in range(30)], "next": None},
     )
@@ -263,7 +263,7 @@ def test_board_order_is_dropped_when_unlinked_or_idle(board, fake, how):
 
 def test_playlist_handover_reads_every_page(board, fake):
     _playlist_of_30(fake)
-    fake.routes[("GET", "/playlists/abc/tracks")] = (
+    fake.routes[("GET", "/playlists/abc/items")] = (
         200,
         {
             "items": [{"track": _track(n)} for n in range(25)],
@@ -294,3 +294,70 @@ def test_jump_asks_for_a_recheck(board, monkeypatch):
     monkeypatch.setattr(spotify, "settle", lambda d, publish, last=None: asked.append(last))
     board.post("/api/spotify/queue/jump", json={"uri": B, "index": 1})
     assert len(asked) == 1
+
+
+FORBIDDEN = (403, {"error": {"status": 403, "message": "Forbidden"}})
+NOT_FOUND = (404, {"error": {"status": 404, "message": "Resource not found"}})
+
+
+@pytest.mark.parametrize("error", [FORBIDDEN, NOT_FOUND])
+def test_next_after_a_move_works_when_the_playlist_songs_fail(board, fake, caplog, error):
+    fake.routes[("GET", "/me/player")] = (200, _player(0, PLAYLIST))
+    fake.routes[("GET", "/playlists/abc/items")] = error
+    _move(board, C, 2, 0)
+    with caplog.at_level("WARNING"):
+        assert board.post("/api/spotify/next").status_code == 200
+    assert _plays(fake) == [[C, A, B, D]]
+    status, body = error
+    warned = [r.getMessage() for r in caplog.records if "playlist songs failed" in r.getMessage()]
+    assert len(warned) == 1
+    assert str(status) in warned[0] and body["error"]["message"] in warned[0]
+    assert spotify._order["o"]["full"] is False
+
+
+def test_jump_works_when_the_playlist_songs_fail(board, fake):
+    fake.routes[("GET", "/me/player")] = (200, _player(0, PLAYLIST))
+    fake.routes[("GET", "/playlists/abc/items")] = FORBIDDEN
+    r = board.post("/api/spotify/queue/jump", json={"uri": B, "index": 1})
+    assert r.status_code == 200
+    assert _plays(fake) == [[B, C, D]]
+
+
+def test_a_later_handover_tries_the_playlist_songs_again(board, fake):
+    fake.routes[("GET", "/me/player")] = (200, _player(0, PLAYLIST))
+    fake.routes[("GET", "/playlists/abc/items")] = FORBIDDEN
+    _move(board, C, 2, 0)
+    board.post("/api/spotify/next")
+    fake.routes[("GET", "/playlists/abc/items")] = (
+        200,
+        {"items": [{"item": _track(n)} for n in range(6)], "next": None},
+    )
+    spotify._order["o"]["grace"] = 0
+    board.post("/api/spotify/queue/jump", json={"uri": B, "index": 1})
+    assert _plays(fake)[-1] == [B, D, "spotify:track:t5"]
+    assert fake.count("GET", "/playlists/abc/items") == 2
+
+
+def test_playlist_rest_reads_the_current_items_shape(fake, linked, data_dir):
+    fake.routes[("GET", "/playlists/abc/items")] = (
+        200,
+        {
+            "items": [{"is_local": False, "item": _track(n)} for n in range(6)],
+            "next": None,
+        },
+    )
+    o = {"playlist": {"id": "abc"}, "now": {"uri": A}, "removed": [], "shuffle": False}
+    rest = spotify._playlist_rest(data_dir, o, [{"uri": B}])
+    assert [s["uri"] for s in rest] == [C, D, "spotify:track:t5"]
+
+
+def test_spotify_error_on_a_command_is_logged(board, fake, caplog):
+    fake.routes[("POST", "/me/player/next")] = (
+        500,
+        {"error": {"status": 500, "message": "Server broke"}},
+    )
+    with caplog.at_level("WARNING"):
+        r = board.post("/api/spotify/next")
+    assert r.status_code == 502
+    lines = [r.getMessage() for r in caplog.records if r.name == "app.routes_spotify"]
+    assert len(lines) == 1 and "502" in lines[0] and "Server broke" in lines[0]
