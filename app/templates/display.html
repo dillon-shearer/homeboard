@@ -32,6 +32,7 @@
 <div id="cell-bottom-right" class="cell row-bottom col-right"><div id="clock"></div><div id="date"></div></div>
 </div>
 <iframe id="channel" title="TV channel"></iframe>
+<div id="cp-shade" hidden></div>
 <div id="control-panel" class="w95-window cp" role="dialog" aria-labelledby="cp-title" hidden>
 <div class="w95-titlebar">
 <span id="cp-title" class="w95-title-text">Control Panel</span>
@@ -41,6 +42,16 @@
 <section class="w95-group cp-screens" aria-labelledby="cp-screens-title">
 <h2 id="cp-screens-title" class="w95-legend">Screens</h2>
 <ul id="cp-screens" class="w95-icons"></ul>
+</section>
+<section id="cp-photos" class="w95-group cp-photos" aria-labelledby="cp-photos-title" hidden>
+<h2 id="cp-photos-title" class="w95-legend">Photos</h2>
+<div class="cp-row">
+<button type="button" id="cp-photo-prev" class="w95-btn">Previous</button>
+<button type="button" id="cp-photo-pause" class="w95-btn">Pause</button>
+<button type="button" id="cp-photo-next" class="w95-btn">Next</button>
+<button type="button" id="cp-photo-hide" class="w95-btn">Hide this photo</button>
+</div>
+<div id="cp-photo-note" class="cp-photo-note" hidden></div>
 </section>
 <section id="cp-now" class="w95-group cp-now" aria-labelledby="cp-now-title" hidden>
 <h2 id="cp-now-title" class="w95-legend">Now playing</h2>

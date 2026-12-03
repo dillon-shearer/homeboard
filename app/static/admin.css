@@ -6,6 +6,108 @@ button, input {
   font-family: var(--w95-font);
 }
 
+.photo-tabs {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: -1px;
+}
+
+.photo-tabs .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 6px 12px;
+  font-family: var(--w95-font);
+  font-size: inherit;
+  color: var(--w95-dark);
+  background: var(--w95-face);
+  border: 1px solid;
+  border-color: var(--w95-light) var(--w95-dark) var(--w95-face) var(--w95-light);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.photo-tabs .tab.on {
+  position: relative;
+  top: 1px;
+  padding-bottom: 8px;
+  font-weight: bold;
+}
+
+.photo-tabs .tab.add {
+  min-width: 36px;
+  justify-content: center;
+}
+
+.photo-tabs .tab:focus-visible {
+  outline: 1px dotted var(--w95-dark);
+  outline-offset: -4px;
+}
+
+.photo-tabs .tab svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--w95-dark);
+  stroke-width: 2;
+}
+
+.photo-tabs .tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo-tabs .tab-count {
+  flex: none;
+  white-space: pre;
+}
+
+.photo-panel {
+  padding: 10px;
+  border: 1px solid;
+  border-color: var(--w95-light) var(--w95-dark) var(--w95-dark) var(--w95-light);
+  box-shadow: inset -1px -1px 0 var(--w95-shadow);
+}
+
+.coll-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.coll-label {
+  margin-top: 10px;
+}
+
+.coll-list {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.coll-list li + li {
+  margin-top: 6px;
+}
+
+.coll-list .w95-check > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -131,6 +233,17 @@ button, input {
 .badge-cc {
   bottom: 4px;
   left: 4px;
+}
+
+.badge-none {
+  top: 4px;
+  right: 4px;
+  width: auto;
+  height: auto;
+  min-height: 18px;
+  max-width: calc(100% - 30px);
+  padding: 2px;
+  text-align: center;
 }
 
 .tile-handle {
@@ -442,6 +555,10 @@ button, input {
 }
 
 @media (pointer: coarse) {
+  .photo-tabs .tab {
+    min-height: 44px;
+  }
+
   .stepper .step {
     min-width: 44px;
     align-self: stretch;

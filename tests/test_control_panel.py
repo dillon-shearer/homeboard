@@ -1,9 +1,11 @@
+import io
 import json
 import subprocess
 import time
 
 import pytest
 from fastapi.responses import JSONResponse
+from PIL import Image
 
 from app import routes_sound
 from tests.chrome import api, needs_chrome, needs_node
@@ -118,8 +120,22 @@ def test_control_panel_screens_speaker_and_brightness(chrome, server, helper):
     time.sleep(0.4)
     sideways_hidden = chrome.eval(HIDDEN)
 
-    _swipe(chrome, 500, DOWN)
+    _touch(chrome, "touchStart", [{"x": 500, "y": 80}])
+    for y in range(120, 400, 40):
+        _touch(chrome, "touchMove", [{"x": 500, "y": y}])
+        time.sleep(0.02)
+    half_shade = float(chrome.eval("getComputedStyle(document.getElementById('cp-shade')).opacity"))
+    _touch(chrome, "touchEnd", [])
     chrome.wait(OPEN)
+    chrome.wait("getComputedStyle(document.getElementById('cp-shade')).opacity === '0.6'")
+    shade = chrome.eval(
+        "(() => { const s = document.getElementById('cp-shade'), r = s.getBoundingClientRect(),"
+        " p = document.getElementById('control-panel').getBoundingClientRect();"
+        " return {hidden: s.hidden, opacity: getComputedStyle(s).opacity,"
+        " box: [r.left, r.top, r.right, r.bottom], top: p.top, left: p.left,"
+        " right: innerWidth - p.right, bottom: innerHeight - p.bottom,"
+        " vw: innerWidth, vh: innerHeight}; })()"
+    )
     labels = chrome.eval(
         "[...document.querySelectorAll('#cp-screens .cp-icon')].map(b => b.textContent)"
     )
@@ -157,6 +173,11 @@ def test_control_panel_screens_speaker_and_brightness(chrome, server, helper):
     errors = chrome.eval("window.__errors")
 
     assert sideways_hidden is True
+    assert 0.2 <= half_shade <= 0.4
+    assert shade["hidden"] is False and shade["opacity"] == "0.6"
+    assert shade["box"] == [0, 0, shade["vw"], shade["vh"]]
+    assert shade["top"] >= 0.05 * shade["vh"] - 0.5 and shade["bottom"] >= 0.05 * shade["vh"] - 0.5
+    assert shade["left"] >= 0.04 * shade["vw"] - 0.5 and shade["right"] >= 0.04 * shade["vw"] - 0.5
     assert title == "Control Panel"
     assert labels == ["Photos"] + names
     assert "Kitchen" in names
@@ -198,6 +219,22 @@ def test_control_panel_restart_and_idle_close(chrome, server, helper):
 
     _swipe(chrome, 500, DOWN)
     chrome.wait(OPEN)
+    gap = {"x": 15, "y": 300}
+    _touch(chrome, "touchStart", [gap])
+    _touch(chrome, "touchEnd", [])
+    chrome.wait(HIDDEN)
+    shade_hidden = chrome.eval("document.getElementById('cp-shade').hidden")
+    chrome.eval(
+        "window.__under = null; document.addEventListener('touchstart',"
+        " e => { window.__under = e.target.id || e.target.tagName; }, {once: true})"
+    )
+    _touch(chrome, "touchStart", [gap])
+    _touch(chrome, "touchEnd", [])
+    chrome.wait("window.__under !== null")
+    under = chrome.eval("window.__under")
+
+    _swipe(chrome, 500, DOWN)
+    chrome.wait(OPEN)
     chrome.eval("document.getElementById('cp-restart').click()")
     chrome.eval(
         "document.getElementById('cp-restart-yes').click();"
@@ -213,9 +250,108 @@ def test_control_panel_restart_and_idle_close(chrome, server, helper):
     assert text == "Restart the board? It takes about a minute."
     assert buttons == ["Restart", "Cancel"]
     assert cancelled is True
+    assert shade_hidden is True
+    assert under != "cp-shade"
     assert ("POST", "/reboot") not in after_cancel
     assert len(reboots) == 1 and reboots[0]["method"] == "POST"
     assert helper.calls.count(("POST", "/reboot")) == 1
     assert label == "Home Board is restarting..."
     assert chrome.eval("document.getElementById('splash').classList.contains('fade')") is False
+    assert errors == []
+
+
+FRONT = "(document.querySelector('.layer.front') || {dataset: {}}).dataset.id"
+
+
+def _click(chrome, el_id):
+    chrome.eval(f"document.getElementById('{el_id}').click()")
+
+
+@needs_chrome
+def test_control_panel_photo_controls(chrome, server, helper):
+    for color in ((200, 40, 40), (40, 200, 40), (40, 40, 200), (200, 200, 40)):
+        buf = io.BytesIO()
+        Image.new("RGB", (400, 300), color).save(buf, "JPEG")
+        api.post(f"{server}/api/photos", files=[("files", ("p.jpg", buf.getvalue(), "image/jpeg"))])
+    api.put(f"{server}/api/settings", json={"interval_s": 600, "transition": False})
+    ids = [str(p["id"]) for p in api.get(f"{server}/api/photos").json()]
+    _load(chrome, server)
+    chrome.wait(f"{FRONT} === '{ids[0]}' && document.getElementById('splash').hidden")
+
+    _swipe(chrome, 500, DOWN)
+    chrome.wait(OPEN)
+    shown = chrome.eval("!document.getElementById('cp-photos').hidden")
+    _click(chrome, "cp-photo-next")
+    chrome.wait(f"{FRONT} === '{ids[1]}'")
+    open_after_next = chrome.eval(OPEN)
+    _click(chrome, "cp-photo-prev")
+    chrome.wait(f"{FRONT} === '{ids[0]}'")
+
+    _click(chrome, "cp-photo-pause")
+    pause_label = chrome.eval("document.getElementById('cp-photo-pause').textContent")
+    chrome.eval("__test.skip(601 * 1000)")
+    _click(chrome, "cp-close")
+    chrome.wait(HIDDEN)
+    chrome.run("new Promise(r => setTimeout(r, 100))")
+    held = chrome.eval(FRONT)
+
+    _swipe(chrome, 500, DOWN)
+    chrome.wait(OPEN)
+    _click(chrome, "cp-photo-pause")
+    resume_label = chrome.eval("document.getElementById('cp-photo-pause').textContent")
+    _click(chrome, "cp-close")
+    chrome.wait(f"{FRONT} === '{ids[1]}' && {HIDDEN}")
+
+    _swipe(chrome, 500, DOWN)
+    chrome.wait(OPEN)
+    _click(chrome, "cp-photo-pause")
+    _click(chrome, "cp-close")
+    chrome.wait(HIDDEN)
+    chrome.eval("__test.skip(60 * 60000)")
+    chrome.run("__test.tick(15000)")
+    chrome.wait(f"{FRONT} === '{ids[2]}' && {HIDDEN}")
+
+    _swipe(chrome, 500, DOWN)
+    chrome.wait(OPEN)
+    after_expiry = chrome.eval("document.getElementById('cp-photo-pause').textContent")
+    _click(chrome, "cp-photo-hide")
+    chrome.wait(f"{FRONT} === '{ids[3]}' && window.__inflight === 0")
+    hidden_note = chrome.eval("document.getElementById('cp-photo-note').textContent")
+    hide_sent = [s for s in _sent(chrome) if s["method"] == "PATCH"]
+    enabled = {str(p["id"]): p["enabled"] for p in api.get(f"{server}/api/photos?all=true").json()}
+
+    chrome.eval(
+        "window.__realFetch = window.fetch; window.fetch = (u, o) => o && o.method === 'PATCH'"
+        " ? Promise.resolve(new Response('', {status: 500})) : window.__realFetch(u, o)"
+    )
+    _click(chrome, "cp-photo-hide")
+    chrome.wait(
+        "document.getElementById('cp-photo-note').textContent === "
+        "'Could not hide the photo. Try again.'"
+    )
+    chrome.wait(f"{FRONT} === '{ids[3]}' && window.__inflight === 0")
+    chrome.eval("window.fetch = window.__realFetch")
+
+    screen = api.get(f"{server}/api/screens").json()[0]["id"]
+    api.put(f"{server}/api/settings", json={"channel": "screen", "screen_id": screen})
+    chrome.wait("document.getElementById('cp-photos').hidden")
+
+    api.put(f"{server}/api/settings", json={"channel": "photos"})
+    chrome.wait("!document.getElementById('cp-photos').hidden")
+    for photo_id in ids:
+        api.delete(f"{server}/api/photos/{photo_id}")
+    chrome.wait(
+        "[...document.querySelectorAll('#cp-photos button')].filter(b => b.disabled).length === 4"
+    )
+    errors = chrome.eval("window.__errors")
+
+    assert shown is True
+    assert open_after_next is True
+    assert pause_label == "Resume"
+    assert held == ids[0]
+    assert resume_label == "Pause"
+    assert after_expiry == "Pause"
+    assert hide_sent == [{"method": "PATCH", "url": f"/api/photos/{ids[2]}", "body": {"enabled": False}}]
+    assert enabled[ids[2]] is False
+    assert hidden_note == "Hidden. Turn it back on from the phone Photos page."
     assert errors == []

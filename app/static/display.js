@@ -32,6 +32,7 @@
   const SWIPE_PX = 80;
   const FLING_PX = 30;
   const FLING_V = 0.5;
+  const SHADE = 0.6;
   const TAP_PX = 10;
   const BRIGHTNESS_MIN = 10;
   const BRIGHTNESS_MAX = 100;
@@ -199,6 +200,11 @@
   function panelOffset(dy, height, open) {
     const d = Math.max(-height, Math.min(height, dy || 0));
     return open ? Math.min(0, d) : Math.max(-height, -height + d);
+  }
+
+  function shadeOpacity(px, height) {
+    if (!(height > 0)) return 0;
+    return Math.round(SHADE * Math.max(0, Math.min(1, 1 + px / height)) * 1000) / 1000;
   }
 
   function nowRow(now) {
@@ -381,6 +387,7 @@
   const NOW_AFTER_TAP_MS = 1000;
   const NOW_NOTE_MS = 3000;
   const VOLUME_STEP = 2;
+  const PAUSE_MS = 60 * 60000;
   const PHOTOS_ICON = '<svg class="w95-icon-img" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="5" width="28" height="22" fill="#000"/><rect x="3" y="6" width="26" height="20" fill="#c0c0c0"/><rect x="5" y="8" width="22" height="16" fill="#00ffff"/><polygon points="5,24 13,14 19,21 22,18 27,24" fill="#008000"/><rect x="21" y="10" width="4" height="4" fill="#ffff00"/></svg>';
   const SCREEN_ICON = '<svg class="w95-icon-img" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="4" width="28" height="20" fill="#000"/><rect x="3" y="5" width="26" height="18" fill="#c0c0c0"/><rect x="5" y="7" width="22" height="14" fill="#000080"/><rect x="7" y="9" width="8" height="2" fill="#00ffff"/><rect x="7" y="13" width="12" height="2" fill="#00ffff"/><rect x="24" y="22" width="2" height="1" fill="#00ff00"/><rect x="13" y="24" width="6" height="3" fill="#808080"/><rect x="8" y="27" width="16" height="2" fill="#000"/><rect x="9" y="27" width="14" height="1" fill="#c0c0c0"/></svg>';
 
@@ -395,6 +402,7 @@
   const splashEl = document.getElementById("splash");
   const dimEl = document.getElementById("dim");
   const panelEl = document.getElementById("control-panel");
+  const shadeEl = document.getElementById("cp-shade");
   const screensEl = document.getElementById("cp-screens");
   const speakerEl = document.getElementById("cp-speaker");
   const speakerStateEl = document.getElementById("cp-speaker-state");
@@ -415,6 +423,11 @@
   const nowUpEl = document.getElementById("cp-now-up");
   const nowVolumeEl = document.getElementById("cp-now-volume");
   const nowSliderEl = document.getElementById("cp-now-slider");
+  const photoCtlEl = document.getElementById("cp-photos");
+  const photoPauseEl = document.getElementById("cp-photo-pause");
+  const photoNoteEl = document.getElementById("cp-photo-note");
+  const photoButtonEls = ["cp-photo-prev", "cp-photo-pause", "cp-photo-next", "cp-photo-hide"]
+    .map(function (id) { return document.getElementById(id); });
   const kioskEl = document.getElementById("cp-kiosk");
   const kioskErrorEl = document.getElementById("cp-kiosk-error");
   const KIOSK_PRESETS = {
@@ -480,6 +493,8 @@
   let kioskSeq = 0;
   let kioskPending = 0;
   let kioskRetry = null;
+  let pausedUntil = 0;
+  let hideBusy = false;
 
   function ids() {
     return state.photos.map(function (p) { return p.id; });
@@ -519,6 +534,7 @@
     clearTimeout(state.timer);
     state.timer = null;
     if (panelOpen) return;
+    if (pausedUntil && delay === undefined) return;
     if (delay === undefined) {
       const interval = state.settings.interval_s * 1000;
       if (!state.order.length) delay = Math.min(RETRY_MS, interval);
@@ -737,6 +753,7 @@
   function applyChannel() {
     const url = "/tv";
     if (channelEl.getAttribute("src") !== url) channelEl.src = url;
+    renderPhotoCtl();
     if (dragging || sliding) return;
     channelEl.style.transform = state.settings.channel === "photos" ? "translateX(100vw)" : "translateX(0px)";
   }
@@ -972,14 +989,17 @@
 
   function movePanel(px) {
     panelEl.style.transform = "translateY(" + px + "px)";
+    if (shadeEl) shadeEl.style.opacity = String(shadeOpacity(px, viewHeight()));
   }
 
   function slidePanel(px, done) {
     panelSliding = true;
     panelEl.classList.add("slide");
+    if (shadeEl) shadeEl.classList.add("slide");
     movePanel(px);
     setTimeout(function () {
       panelEl.classList.remove("slide");
+      if (shadeEl) shadeEl.classList.remove("slide");
       panelSliding = false;
       if (done) done();
     }, SLIDE_MS);
@@ -992,8 +1012,11 @@
     renderScreens();
     showSlider(state.settings.brightness);
     renderNow(nowData);
+    showPhotoNote("");
+    renderPhotoCtl();
     movePanel(-viewHeight());
     panelEl.hidden = false;
+    if (shadeEl) shadeEl.hidden = false;
     loadNow();
   }
 
@@ -1014,6 +1037,7 @@
     slidePanel(-viewHeight(), function () {
       if (panelOpen) return;
       panelEl.hidden = true;
+      if (shadeEl) shadeEl.hidden = true;
       clearTimeout(nowTimer);
       nowTimer = null;
     });
@@ -1204,6 +1228,72 @@
     volumeChain.to(Number(nowSliderEl.value));
   }
 
+  function renderPhotoCtl() {
+    if (!photoCtlEl) return;
+    photoCtlEl.hidden = state.settings.channel !== "photos";
+    photoPauseEl.textContent = pausedUntil ? "Resume" : "Pause";
+    photoButtonEls.forEach(function (el) { el.disabled = !state.order.length; });
+  }
+
+  function showPhotoNote(text) {
+    photoNoteEl.textContent = text;
+    photoNoteEl.hidden = !text;
+  }
+
+  function photoAt(pos) {
+    const id = state.order[pos];
+    state.upcoming = null;
+    state.pos = pos;
+    if (id === state.currentId && !state.loading) return;
+    show(id);
+  }
+
+  function photoNext() {
+    markActivity();
+    if (state.order.length) advance();
+  }
+
+  function photoPrevious() {
+    markActivity();
+    const n = state.order.length;
+    if (n) photoAt(((state.pos - 1) % n + n) % n);
+  }
+
+  function photoPause() {
+    markActivity();
+    pausedUntil = pausedUntil ? 0 : Date.now() + PAUSE_MS;
+    renderPhotoCtl();
+  }
+
+  function endPause() {
+    if (!pausedUntil || Date.now() < pausedUntil) return;
+    pausedUntil = 0;
+    renderPhotoCtl();
+    if (!state.loading) schedule();
+  }
+
+  function hidePhoto() {
+    markActivity();
+    const id = state.currentId;
+    if (id === null || hideBusy || !state.order.length) return;
+    hideBusy = true;
+    showPhotoNote("Hidden. Turn it back on from the phone Photos page.");
+    advance();
+    fetch("/api/photos/" + id, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    }).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+    }).catch(function () {
+      showPhotoNote("Could not hide the photo. Try again.");
+      const pos = state.order.indexOf(id);
+      if (pos !== -1) photoAt(pos);
+    }).then(function () {
+      hideBusy = false;
+    });
+  }
+
   function askRestart() {
     markActivity();
     confirmErrorEl.hidden = true;
@@ -1343,6 +1433,10 @@
       markActivity();
       closePanel();
     });
+    if (shadeEl) shadeEl.addEventListener("click", function () {
+      markActivity();
+      if (panelOpen) closePanel();
+    });
     speakerEl.addEventListener("click", toggleSpeaker);
     sliderEl.addEventListener("input", onSliderInput);
     sliderEl.addEventListener("change", onSliderChange);
@@ -1356,6 +1450,10 @@
     nowDownEl.addEventListener("click", function () { nowVolumeTap(-VOLUME_STEP); });
     nowUpEl.addEventListener("click", function () { nowVolumeTap(VOLUME_STEP); });
     nowSliderEl.addEventListener("input", nowVolumeSlide);
+    document.getElementById("cp-photo-prev").addEventListener("click", photoPrevious);
+    photoPauseEl.addEventListener("click", photoPause);
+    document.getElementById("cp-photo-next").addEventListener("click", photoNext);
+    document.getElementById("cp-photo-hide").addEventListener("click", hidePhoto);
     hookKiosk();
   }
 
@@ -1373,6 +1471,7 @@
   }
 
   function checkIdle() {
+    endPause();
     const s = state.settings;
     if (panelOpen && !panelDrag && !restarting && shouldReturn(Date.now(), lastActivity, s.channel_timeout_min, "panel")) {
       closePanel();
@@ -1451,7 +1550,9 @@
   function loadPhotos() {
     return fetchJson("/api/photos").then(function (list) {
       state.needPhotos = false;
-      return setPhotos(list);
+      const r = setPhotos(list);
+      renderPhotoCtl();
+      return r;
     }, function () {
       state.needPhotos = true;
       return null;

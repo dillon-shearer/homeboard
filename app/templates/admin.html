@@ -31,6 +31,12 @@
 <a class="title-close" href="/admin" aria-label="Close"><span class="w95-close" aria-hidden="true"></span></a>
 </div>
 <div class="w95-body">
+<div id="tabs" class="tabs photo-tabs" role="tablist" aria-label="Collections"></div>
+<div class="photo-panel" role="tabpanel">
+<div id="coll-bar" class="coll-bar" hidden>
+<label class="w95-check"><input id="coll-active" type="checkbox"><span>Show on the board</span></label>
+<button type="button" id="coll-options" class="w95-btn">Collection...</button>
+</div>
 <div class="toolbar">
 <label class="w95-btn upload-btn">
 <input id="file-input" type="file" accept="image/jpeg,image/png,image/heic,image/heif,image/webp" multiple>
@@ -46,6 +52,7 @@
 <button type="button" id="grid-retry" class="w95-btn">Try Again</button>
 </div>
 <button type="button" id="show-more" class="w95-btn more" hidden>Show More</button>
+</div>
 
 </div>
 <div class="w95-statusbar" role="status">
@@ -68,6 +75,8 @@
 <label class="field-label" for="caption-input">Caption:</label>
 <input id="caption-input" class="w95-input" type="text" maxlength="120" placeholder="No caption" enterkeyhint="done">
 <label class="w95-check"><input id="photo-enabled" type="checkbox"> Show on the board</label>
+<span class="field-label coll-label">Collections:</span>
+<ul id="photo-colls" class="coll-list" aria-label="Collections"></ul>
 <div class="buttons">
 <button type="button" id="photo-save" class="w95-btn default">Save</button>
 <button type="button" id="photo-cancel" class="w95-btn">Cancel</button>
@@ -102,6 +111,53 @@
 </div>
 </div>
 </div>
+<div id="name-dialog" class="modal" hidden>
+<div id="name-backdrop" class="modal-backdrop"></div>
+<div id="name-form" class="w95-window dialog" role="dialog" aria-modal="true" aria-labelledby="name-title">
+<div class="w95-titlebar">
+<span id="name-title" class="w95-title-text">New collection</span>
+<button type="button" id="name-close" class="title-close" aria-label="Close"><span class="w95-close" aria-hidden="true"></span></button>
+</div>
+<div class="w95-body">
+<label class="field-label" for="name-input">Name:</label>
+<input id="name-input" class="w95-input" type="text" maxlength="60" enterkeyhint="done" autocomplete="off">
+<div class="buttons">
+<button type="button" id="name-save" class="w95-btn default">OK</button>
+<button type="button" id="name-cancel" class="w95-btn">Cancel</button>
+</div>
+</div>
+</div>
+</div>
+
+<div id="coll-dialog" class="modal" hidden>
+<div id="coll-backdrop" class="modal-backdrop"></div>
+<div class="w95-window dialog" role="dialog" aria-modal="true" aria-labelledby="coll-title">
+<div class="w95-titlebar">
+<span id="coll-title" class="w95-title-text">Collection</span>
+<button type="button" id="coll-close" class="title-close" aria-label="Close"><span class="w95-close" aria-hidden="true"></span></button>
+</div>
+<div id="coll-edit" class="w95-body">
+<label class="field-label" for="coll-name">Name:</label>
+<input id="coll-name" class="w95-input" type="text" maxlength="60" enterkeyhint="done" autocomplete="off">
+<div class="buttons">
+<button type="button" id="coll-delete" class="w95-btn del">Delete collection</button>
+<button type="button" id="coll-save" class="w95-btn default">Save</button>
+<button type="button" id="coll-cancel" class="w95-btn">Cancel</button>
+</div>
+</div>
+<div id="coll-confirm" class="w95-body" hidden>
+<div class="confirm">
+<svg class="confirm-icon" viewBox="0 0 32 32" aria-hidden="true"><polygon points="16,2 31,29 1,29" fill="#000"/><polygon points="16,5 28,27 4,27" fill="#ffff00"/><rect x="14.5" y="11" width="3" height="9" fill="#000"/><rect x="14.5" y="22" width="3" height="3" fill="#000"/></svg>
+<p>Delete this collection? The photos stay on the board's storage.</p>
+</div>
+<div class="buttons">
+<button type="button" id="coll-confirm-delete" class="w95-btn default">Delete</button>
+<button type="button" id="coll-confirm-cancel" class="w95-btn">Cancel</button>
+</div>
+</div>
+</div>
+</div>
+<script src="{{ static_url('showall.js') }}"></script>
 <script src="{{ static_url('admin.js') }}"></script>
 </body>
 </html>
