@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 
 from app import weather
-from tests.chrome import _Chrome, needs_chrome, server  # noqa: F401
+from tests.chrome import _Chrome, layout_problems, needs_chrome, server  # noqa: F401
 from tests.test_tv_weather import _seed_cache
 
 WIDTH, HEIGHT = 1024, 600
@@ -156,6 +156,8 @@ def _seek_on_release(base, chrome):
     )
     assert r.status_code == 201, r.text
     _show(base, chrome, screen)
+    chrome.wait("!!document.querySelector('.sp-seek:not(:disabled)')")
+    layout = layout_problems(chrome, "body")
     bar = chrome.wait(
         "(() => { const s = document.querySelector('.sp-seek:not(:disabled)'); if (!s) return null;"
         " const r = s.getBoundingClientRect(); return {x: r.left, y: r.top + r.height / 2, w: r.width}; })()"
@@ -180,7 +182,7 @@ def _seek_on_release(base, chrome):
     _press(chrome, "mouseMoved", bar["x"] + bar["w"] * 0.5, bar["y"])
     _press(chrome, "mouseReleased", bar["x"] + bar["w"] * 0.5, bar["y"])
     sent = chrome.wait("window.__spot.length && window.__spot")
-    return held, dropped, sent
+    return held, dropped, sent, layout
 
 
 def _show(base, chrome, screen):
@@ -225,9 +227,10 @@ def test_tv_is_readable_and_tappable_at_1024x600(server, tmp_path):  # noqa: F81
             assert all(size >= 0.024 * HEIGHT for size in out["wxCell"]), screen["name"]
             assert all(size >= 0.03 * HEIGHT for size in out["wxText"]), screen["name"]
             assert out["wxOut"] == [], (screen["name"], out["wxOut"])
+            assert layout_problems(chrome, "body") == [], screen["name"]
             for tab in out["tabs"]:
                 assert tab["h"] >= 48 and tab["w"] >= 48, (screen["name"], tab)
-        held, dropped, sent = _seek_on_release(server, chrome)
+        held, dropped, sent, spotify_layout = _seek_on_release(server, chrome)
     finally:
         chrome.close()
     brief, cal, notes = (seen[s["name"]] for s in seeded)
@@ -245,6 +248,7 @@ def test_tv_is_readable_and_tappable_at_1024x600(server, tmp_path):  # noqa: F81
     wide = seen["Wide calendar"]
     assert wide["week"] == 7 and wide["wd"] and wide["num"] and wide["chips"]
     assert any(m.startswith("+") for m in wide["more"])
+    assert spotify_layout == []
     assert held == [] and dropped == []
     assert len(sent) == 1 and sent[0]["url"] == "/api/spotify/seek"
     assert abs(sent[0]["body"]["ms"] - 100000) <= 5000
