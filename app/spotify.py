@@ -434,8 +434,18 @@ def _empty(stale=False) -> dict:
         "device": None,
         "shuffle": None,
         "repeat": None,
+        "playlist": None,
         "stale": stale,
     }
+
+
+def _playlist(context) -> dict | None:
+    if not isinstance(context, dict) or context.get("type") != "playlist":
+        return None
+    uri = context.get("uri") or ""
+    if not uri.startswith("spotify:playlist:") or not uri.removeprefix("spotify:playlist:"):
+        return None
+    return {"id": uri.removeprefix("spotify:playlist:"), "name": None}
 
 
 def _shape(data) -> dict:
@@ -458,6 +468,7 @@ def _shape(data) -> dict:
         "device": device.get("name"),
         "shuffle": bool(data.get("shuffle_state")),
         "repeat": REPEAT_MODES.get(data.get("repeat_state"), "off"),
+        "playlist": _playlist(data.get("context")),
         "stale": False,
     }
 
@@ -494,7 +505,7 @@ def _reason(error) -> str:
 
 def _seen(now) -> tuple:
     now = now or {}
-    return tuple(
+    return (*tuple(
         now.get(k)
         for k in (
             "track",
@@ -507,7 +518,7 @@ def _seen(now) -> tuple:
             "shuffle",
             "repeat",
         )
-    )
+    ), (now.get("playlist") or {}).get("id"))
 
 
 def seen_now() -> tuple:

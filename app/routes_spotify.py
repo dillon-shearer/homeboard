@@ -117,10 +117,13 @@ def unlink(request: Request):
 
 
 @router.get("/now")
-def now(request: Request, fresh: bool = False):
-    if fresh:
-        return _call(spotify.now_playing, _data_dir(request), True)
-    return _call(spotify.now_playing, _data_dir(request))
+def now(request: Request, conn: Conn, fresh: bool = False):
+    out = _call(spotify.now_playing, _data_dir(request), *((True,) if fresh else ()))
+    playlist = out.get("playlist") if isinstance(out, dict) else None
+    if not playlist or playlist.get("name") is not None:
+        return out
+    names = {r["id"]: r["name"] for r in db.list_spotify_playlists(conn)}
+    return {**out, "playlist": {**playlist, "name": names.get(playlist["id"])}}
 
 
 @router.get("/queue")
