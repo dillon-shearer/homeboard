@@ -893,6 +893,20 @@ body.tv {
   min-height: 0;
 }
 
+.sp-wide:has(> .sp-msg) .sp-cover {
+  width: 22vh;
+  height: 22vh;
+}
+
+.sp-tall:has(> .sp-msg) .sp-cover {
+  width: 26vh;
+  height: 26vh;
+}
+
+.sp-wide:has(> .sp-msg) .sp-track {
+  -webkit-line-clamp: 1;
+}
+
 .sp-cover img {
   display: block;
   width: 100%;
@@ -900,8 +914,8 @@ body.tv {
   object-fit: cover;
 }
 
-.sp-cover.none svg,
-.sp-thumb.none svg {
+.sp-cover.none > svg,
+.sp-thumb.none > svg {
   width: 50%;
   height: 50%;
   opacity: 0.45;
@@ -1001,7 +1015,7 @@ body.tv {
 .sp-device,
 .sp-album,
 .sp-from {
-  font-size: 2.4vh;
+  font-size: 3vh;
   color: #404040;
   white-space: nowrap;
   overflow: hidden;
@@ -1331,6 +1345,14 @@ body.tv {
   text-align: center;
   background: #ffffc0;
   border: 1px solid var(--w95-dark);
+}
+
+.sp-wide .sp-msg,
+.sp-tall .sp-msg,
+.sp-tile .sp-msg {
+  position: static;
+  grid-column: 1 / -1;
+  justify-self: stretch;
 }
 
 .sp-undo-line {
