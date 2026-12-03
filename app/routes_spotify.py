@@ -42,6 +42,17 @@ class PlayerEvent(BaseModel):
     status: str | None = None
 
 
+class QueueMove(BaseModel):
+    uri: str = Field(min_length=1)
+    start: int = Field(ge=0, alias="from")
+    to: int = Field(ge=0)
+
+
+class QueueSong(BaseModel):
+    uri: str = Field(min_length=1)
+    index: int = Field(ge=0)
+
+
 class ShownPlaylist(BaseModel):
     id: str = Field(min_length=1)
     name: str | None = None
@@ -89,6 +100,13 @@ def _command(request: Request, fn, *args, local: str | None = None, value=None):
         spotify.settle(data_dir, events.publish, before)
 
 
+def _queue_change(request: Request, fn, *args):
+    out = _call(fn, _data_dir(request), *args)
+    if isinstance(out, dict) and out.get("edited"):
+        events.publish("spotify_changed")
+    return out
+
+
 @router.get("/login")
 def login(request: Request):
     try:
@@ -131,6 +149,30 @@ def queue(request: Request):
     return _call(spotify.queue, _data_dir(request))
 
 
+@router.post("/queue/move")
+def queue_move(body: QueueMove, request: Request):
+    return _queue_change(request, spotify.move, body.uri, body.start, body.to)
+
+
+@router.post("/queue/remove")
+def queue_remove(body: QueueSong, request: Request):
+    return _queue_change(request, spotify.remove, body.uri, body.index)
+
+
+@router.post("/queue/undo")
+def queue_undo(request: Request):
+    return _queue_change(request, spotify.undo)
+
+
+@router.post("/queue/jump")
+def queue_jump(body: QueueSong, request: Request):
+    before = spotify.seen_now()
+    try:
+        return _queue_change(request, spotify.jump, body.uri, body.index)
+    finally:
+        spotify.settle(_data_dir(request), events.publish, before)
+
+
 @router.get("/device")
 def speaker_device(request: Request):
     return _call(spotify.device, _data_dir(request))
@@ -169,6 +211,8 @@ def pause(request: Request):
 
 @router.post("/next")
 def next_track(request: Request):
+    if spotify.order_next():
+        return _command(request, spotify.next_in_order)
     return _command(request, spotify.control, "POST", "/me/player/next", local="next")
 
 
@@ -195,6 +239,7 @@ def volume(body: Volume, request: Request):
 @router.put("/shuffle")
 def shuffle(body: Shuffle, request: Request):
     state = "true" if body.on else "false"
+    spotify.drop_order()
     return _command(
         request,
         spotify.control,
