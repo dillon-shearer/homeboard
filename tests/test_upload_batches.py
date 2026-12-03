@@ -226,3 +226,122 @@ def test_admin_html_has_photo_list_error():
     js = ADMIN_JS.read_text()
     assert '$("grid-retry").addEventListener("click", refreshGrid);' in js
     assert "loadGrid().catch(function () {})" not in js
+
+
+COLLECTIONS_SETUP = """
+var sent = [];
+var colls = [
+  { id: 1, name: "Initial board", active: true, count: 1 },
+  { id: 5, name: "Winter", active: false, count: 0 },
+];
+var pics = [{ id: 3, thumb_url: "/t/3.jpg", caption: null, enabled: true, collection_ids: [1] }];
+globalThis.fetch = function (url, opts) {
+  opts = opts || {};
+  sent.push({ url: url, method: opts.method || "GET", body: opts.body ? JSON.parse(opts.body) : null });
+  var body = {};
+  var status = 200;
+  if (url === "/api/collections") body = colls;
+  if (url.indexOf("/api/photos?all=1") === 0) {
+    var m = /collection=([0-9]+)/.exec(url);
+    body = m ? pics.filter(function (p) { return p.collection_ids.indexOf(Number(m[1])) !== -1; }) : pics;
+  }
+  if (opts.method === "DELETE" && url.indexOf("/api/collections/") === 0) status = 409;
+  return Promise.resolve({ ok: status < 300, status: status, json: function () { return Promise.resolve(body); } });
+};
+XMLHttpRequest.prototype.open = function (m, u) { this.url = u; };
+function tabIds() { return $("tabs").children.map(function (b) { return b.getAttribute("data-id"); }); }
+function click(parent, el) { parent.fire("click", { target: { closest: function () { return el; } } }); }
+function tab(id) {
+  var b = $("tabs").children.filter(function (c) { return c.getAttribute("data-id") === id; })[0];
+  click($("tabs"), b);
+}
+function writes() { return sent.filter(function (s) { return s.method !== "GET"; }); }
+function gets() { return sent.filter(function (s) { return s.method === "GET"; }).map(function (s) { return s.url; }); }
+"""
+
+
+@needs_node
+def test_collection_tabs_switch_grid_upload_target_and_show_on_board():
+    r = _node(
+        """
+        await flush();
+        const tabs = tabIds();
+        pick([file("a.jpg")]);
+        const allUrl = xhrFor("a.jpg").url;
+        tab("5");
+        await flush();
+        const winter = { bar: $("coll-bar").hidden, tiles: $("grid").children.length, empty: $("grid-empty").hidden,
+          count: $("photo-count").textContent, got: gets().indexOf("/api/photos?all=1&collection=5") !== -1 };
+        pick([file("b.jpg")]);
+        $("coll-active").checked = true;
+        $("coll-active").fire("change");
+        await flush();
+        tab("1");
+        await flush();
+        const initial = { tiles: $("grid").children.length, count: $("photo-count").textContent };
+        console.log(JSON.stringify({ tabs: tabs, allUrl: allUrl, winter: winter, winterUrl: xhrFor("b.jpg").url,
+          initial: initial, writes: writes() }));
+        """,
+        COLLECTIONS_SETUP,
+    )
+    assert r["tabs"] == ["all", "1", "5", "add"]
+    assert r["allUrl"] == "/api/photos"
+    assert r["winter"] == {"bar": False, "tiles": 0, "empty": False, "count": "0 photos", "got": True}
+    assert r["winterUrl"] == "/api/photos?collection=5"
+    assert r["writes"] == [{"url": "/api/collections/5", "method": "PATCH", "body": {"active": True}}]
+    assert r["initial"] == {"tiles": 1, "count": "1 photo"}
+
+
+@needs_node
+def test_photo_window_saves_ticked_collections():
+    r = _node(
+        """
+        await flush();
+        const tile = $("grid").children[0];
+        click($("grid"), { closest: function () { return tile; } });
+        const rows = $("photo-colls").children.map(function (li) {
+          return { name: li.querySelector("span").textContent, on: li.querySelector("input").checked };
+        });
+        $("photo-colls").children[1].querySelector("input").checked = true;
+        sent.length = 0;
+        $("photo-save").fire("click");
+        await flush();
+        console.log(JSON.stringify({ rows: rows, writes: writes(), reloaded: gets().indexOf("/api/photos?all=1") !== -1 }));
+        """,
+        COLLECTIONS_SETUP,
+    )
+    assert r["rows"] == [{"name": "Initial board", "on": True}, {"name": "Winter", "on": False}]
+    assert r["writes"] == [{"url": "/api/photos/3", "method": "PATCH", "body": {"collection_ids": [1, 5]}}]
+    assert r["reloaded"] is True
+
+
+@needs_node
+def test_delete_collection_asks_first_and_keeps_the_last_one():
+    r = _node(
+        """
+        await flush();
+        tab("5");
+        await flush();
+        $("coll-options").fire("click");
+        $("coll-delete").fire("click");
+        const asked = { confirm: $("coll-confirm").hidden, writes: writes().length };
+        $("coll-confirm-delete").fire("click");
+        await flush();
+        const refused = $("toast-text").textContent;
+        colls.length = 1;
+        tab("all");
+        await flush();
+        tab("1");
+        await flush();
+        $("coll-options").fire("click");
+        $("coll-delete").fire("click");
+        console.log(JSON.stringify({ asked: asked, deletes: writes(), refused: refused,
+          last: { confirm: $("coll-confirm").hidden, toast: $("toast-text").textContent } }));
+        """,
+        COLLECTIONS_SETUP,
+    )
+    assert r["asked"] == {"confirm": False, "writes": 0}
+    assert r["deletes"] == [{"url": "/api/collections/5", "method": "DELETE", "body": None}]
+    assert r["refused"] == "Keep at least one collection."
+    assert r["last"]["toast"] == "Keep at least one collection."
+    assert r["last"]["confirm"] is True

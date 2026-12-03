@@ -118,6 +118,32 @@ def test_admin_drag_frame_saves_focus(chrome, server):
     p = api.get(f"{server}/api/photos").json()[0]
     assert p["focus_x"] == 50 and p["focus_y"] < 50, p
     assert pos == f"{p['focus_x']}% {p['focus_y']}%"
+    with api_at(server) as c:
+        for n in range(7):
+            assert c.post("/api/collections", json={"name": f"Holiday photos {n}"}).status_code == 201
+    chrome.size(320, 800)
+    chrome.send("Page.navigate", {"url": f"{server}/admin/photos"})
+    chrome.wait("document.querySelectorAll('#tabs .tab').length === 10 && !!document.querySelector('#grid .tile-open')")
+    assert chrome.eval("document.documentElement.scrollWidth <= window.innerWidth") is True
+    chrome.eval("document.querySelector('#grid .tile-open').click()")
+    chrome.wait("!document.getElementById('photo-dialog').hidden")
+    rows = chrome.eval(
+        "[...document.querySelectorAll('#photo-colls li')].filter(li => !li.hidden).length"
+        " + ' ' + document.querySelector('#photo-colls + .show-all').textContent"
+    )
+    assert rows == "5 Show all (8)", rows
+    assert api.patch(f"{server}/api/photos/{p['id']}", json={"collection_ids": []}).status_code == 200
+    for width in (320, 360):
+        chrome.size(width, 800)
+        chrome.send("Page.navigate", {"url": f"{server}/admin/photos"})
+        chrome.wait("!!document.querySelector('#grid .badge-none')")
+        fit = chrome.eval(
+            "(() => { const b = document.querySelector('#grid .badge-none');"
+            " const t = b.parentNode.getBoundingClientRect(), r = b.getBoundingClientRect();"
+            " return b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight"
+            " && r.left >= t.left + 24 && r.right <= t.right && r.bottom < t.bottom - 22; })()"
+        )
+        assert fit is True, width
 
 
 @needs_chrome
