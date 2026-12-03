@@ -187,8 +187,8 @@
     return dy > 0 && swipeCommits(dy, dx, v);
   }
 
-  function isRange(el) {
-    return !!el && el.tagName === "INPUT" && el.type === "range";
+  function holdsTouch(el) {
+    return !!el && ((el.tagName === "INPUT" && el.type === "range") || !!(el.closest && el.closest(".sp-grip")));
   }
 
   function inScroller(el, styleOf) {
@@ -876,7 +876,7 @@
 
   function onTouchStart(e) {
     markActivity();
-    const p = sliding || panelSliding || isRange(e.target) ? null : touchPoint(e);
+    const p = sliding || panelSliding || holdsTouch(e.target) ? null : touchPoint(e);
     touchStart = p ? { x: p.x, y: p.y, samples: [p], grab: panelGrab(e) } : null;
     lastMove = null;
     shownId = null;
