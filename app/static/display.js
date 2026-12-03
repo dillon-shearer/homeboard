@@ -415,10 +415,11 @@
   const nowLineEl = document.getElementById("cp-now-line");
   const nowInfoEl = document.getElementById("cp-now-info");
   const nowHereEl = document.getElementById("cp-now-here");
-  const nowPlayEls = ["cp-now-prev", "cp-now-toggle", "cp-now-next", "cp-now-vol-row", "cp-now-down", "cp-now-up",
-    "cp-now-volume"]
+  const nowPlayEls = ["cp-now-prev", "cp-now-toggle", "cp-now-next", "cp-now-shuffle", "cp-now-vol-row", "cp-now-down",
+    "cp-now-up", "cp-now-volume"]
     .map(function (id) { return document.getElementById(id); });
   const nowToggleEl = document.getElementById("cp-now-toggle");
+  const nowShuffleEl = document.getElementById("cp-now-shuffle");
   const nowDownEl = document.getElementById("cp-now-down");
   const nowUpEl = document.getElementById("cp-now-up");
   const nowVolumeEl = document.getElementById("cp-now-volume");
@@ -524,6 +525,19 @@
     put: function (next) {
       return nowSend("PUT", "/api/spotify/volume", { percent: next });
     },
+  });
+  const nowModes = P.modes({
+    now: function () {
+      return nowData;
+    },
+    render: function () {
+      renderNow(nowLast);
+    },
+    send: function (method, url, body) {
+      nowSeq++;
+      return nowSend(method, url, body);
+    },
+    moved: function () {},
   });
 
   function transitionMs() {
@@ -1162,6 +1176,10 @@
     nowLineEl.textContent = row.line;
     nowLineEl.title = row.line;
     nowToggleEl.textContent = row.toggle;
+    const free = P.modesOn(now);
+    nowShuffleEl.disabled = !free;
+    nowShuffleEl.classList.toggle("on", free && !!now.shuffle);
+    nowShuffleEl.setAttribute("aria-pressed", free && now.shuffle ? "true" : "false");
     nowDownEl.disabled = !row.known;
     nowUpEl.disabled = !row.known;
     nowSliderEl.disabled = !row.known;
@@ -1183,7 +1201,7 @@
     return fetchJson("/api/spotify/now").then(function (now) {
       if (mine !== nowSeq) return;
       nowFails = now && now.stale ? nowFails + 1 : 0;
-      renderNow(volumeChain.hold(now));
+      renderNow(nowModes.hold(volumeChain.hold(now)));
     }, function () {
       if (mine !== nowSeq) return;
       nowFails++;
@@ -1447,6 +1465,10 @@
     nowToggleEl.addEventListener("click", function () { nowTap("toggle"); });
     nowHereEl.addEventListener("click", function () { nowTap("play-here"); });
     document.getElementById("cp-now-next").addEventListener("click", function () { nowTap("next"); });
+    nowShuffleEl.addEventListener("click", function () {
+      markActivity();
+      nowModes.shuffle();
+    });
     nowDownEl.addEventListener("click", function () { nowVolumeTap(-VOLUME_STEP); });
     nowUpEl.addEventListener("click", function () { nowVolumeTap(VOLUME_STEP); });
     nowSliderEl.addEventListener("input", nowVolumeSlide);

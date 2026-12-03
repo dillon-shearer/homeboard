@@ -6,6 +6,11 @@
   var HOLD_DELAY_MS = 400;
   var HOLD_REPEAT_MS = 80;
   var SPOTIFY_DOWN_TEXT = "Could not reach Spotify";
+  var MODE_HOLD_MS = 5000;
+  var SEEK_STEPS = 1000;
+  var RELEASE_MS = 300;
+  var REPEAT_NEXT = { off: "all", all: "one", one: "off" };
+  var REPEAT_TEXT = { off: "Repeat", all: "Repeat all", one: "Repeat one" };
   var trustedAt = 0;
 
   function getJSON(url) {
@@ -184,6 +189,154 @@
     return tap;
   }
 
+  function modesOn(n) {
+    return !!(n && n.linked !== false && n.track && !n.stale);
+  }
+
+  function repeatNext(mode) {
+    return REPEAT_NEXT[mode] || "all";
+  }
+
+  function repeatText(mode) {
+    return REPEAT_TEXT[mode] || REPEAT_TEXT.off;
+  }
+
+  function seekMs(n, value) {
+    if (!n || !n.duration_ms) return 0;
+    var part = Math.max(0, Math.min(SEEK_STEPS, Number(value) || 0)) / SEEK_STEPS;
+    return Math.round(part * n.duration_ms);
+  }
+
+  function seekValue(n, ms) {
+    if (!n || !n.duration_ms) return "0";
+    return String(Math.round(Math.max(0, Math.min(1, ms / n.duration_ms)) * SEEK_STEPS));
+  }
+
+  function modes(o) {
+    var held = {};
+    var dragging = false;
+    var from = null;
+    var drags = 0;
+    var pressed = false;
+
+    function flip(key, value, url, body) {
+      var n = o.now();
+      if (!modesOn(n)) return Promise.resolve(false);
+      var before = n[key];
+      var mine = { value: value, until: Infinity };
+      n[key] = value;
+      held[key] = mine;
+      o.render();
+      return o.send("PUT", url, body).then(function (ok) {
+        if (ok) {
+          if (held[key] === mine) mine.until = Date.now() + MODE_HOLD_MS;
+          return true;
+        }
+        if (held[key] === mine) delete held[key];
+        var m = o.now();
+        if (m && m[key] === value) {
+          m[key] = before;
+          o.render();
+        }
+        return false;
+      });
+    }
+
+    function shuffle() {
+      var n = o.now();
+      return flip("shuffle", !(n && n.shuffle), "/api/spotify/shuffle", { on: !(n && n.shuffle) });
+    }
+
+    function repeat() {
+      var mode = repeatNext(o.now() && o.now().repeat);
+      return flip("repeat", mode, "/api/spotify/repeat", { mode: mode });
+    }
+
+    function song(n) {
+      return n ? JSON.stringify([n.track, n.artist, n.album, n.duration_ms]) : null;
+    }
+
+    function drag(value) {
+      if (!dragging) {
+        dragging = true;
+        from = song(o.now());
+        drags++;
+      }
+      return seekMs(o.now(), value);
+    }
+
+    function cancel() {
+      if (!dragging) return;
+      dragging = false;
+      from = null;
+      setTimeout(o.render, 0);
+    }
+
+    function release() {
+      if (!dragging) return;
+      var mine = drags;
+      setTimeout(function () {
+        if (dragging && drags === mine) cancel();
+      }, RELEASE_MS);
+    }
+
+    function seek(value) {
+      if (!dragging) return Promise.resolve(false);
+      if (pressed) {
+        cancel();
+        return Promise.resolve(false);
+      }
+      var start = from;
+      dragging = false;
+      from = null;
+      var n = o.now();
+      if (!modesOn(n) || !n.duration_ms || song(n) !== start) {
+        setTimeout(o.render, 0);
+        return Promise.resolve(false);
+      }
+      var ms = seekMs(n, value);
+      o.moved(ms);
+      o.render();
+      return o.send("PUT", "/api/spotify/seek", { ms: ms });
+    }
+
+    function hold(n) {
+      if (!n) return n;
+      var out = n;
+      Object.keys(held).forEach(function (key) {
+        var h = held[key];
+        if (Date.now() > h.until || !n.track || n[key] === h.value) {
+          delete held[key];
+          return;
+        }
+        if (out === n) out = Object.assign({}, n);
+        out[key] = h.value;
+      });
+      return out;
+    }
+
+    if (typeof document !== "undefined" && document.addEventListener) {
+      document.addEventListener("pointerdown", function () { pressed = true; }, true);
+      ["pointerup", "pointercancel", "touchend", "touchcancel", "mouseup"].forEach(function (type) {
+        document.addEventListener(type, function () {
+          pressed = false;
+          release();
+        }, true);
+      });
+    }
+
+    return {
+      shuffle: shuffle,
+      repeat: repeat,
+      drag: drag,
+      seek: seek,
+      cancel: cancel,
+      release: release,
+      hold: hold,
+      dragging: function () { return dragging; },
+    };
+  }
+
   function formatMs(ms) {
     var s = Math.max(0, Math.floor((ms || 0) / 1000));
     return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
@@ -285,6 +438,13 @@
     volumeStep: volumeStep,
     volumeChain: volumeChain,
     volumeSeen: volumeSeen,
+    modes: modes,
+    modesOn: modesOn,
+    repeatNext: repeatNext,
+    repeatText: repeatText,
+    seekMs: seekMs,
+    seekValue: seekValue,
+    SEEK_STEPS: SEEK_STEPS,
     formatMs: formatMs,
     progressAt: progressAt,
     nextPollMs: nextPollMs,

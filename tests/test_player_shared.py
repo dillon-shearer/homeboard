@@ -72,7 +72,8 @@ def test_surfaces_keep_no_private_copy_of_the_shared_code():
         src = (STATIC / name).read_text(encoding="utf-8")
         assert "new EventSource" not in src, name
         assert not re.search(
-            r"function (getJSON|fetchJson|send|holdStep|volumeStep|freshVolume)\(", src
+            r"function (getJSON|fetchJson|send|holdStep|volumeStep|freshVolume|repeatNext|seekMs)\(",
+            src,
         ), name
         assert 'require("./player.js")' in src, name
 
@@ -458,3 +459,45 @@ console.log(JSON.stringify([steps, timers.map(function (t) { return [t[0], t[1]]
     assert steps == 2
     assert timers == [["t", 400], ["i", 80]]
     assert names == ["click", "pointercancel", "pointerdown", "pointerleave", "pointerup"]
+
+
+@needs_node
+def test_modes_flip_at_once_go_back_on_failure_and_hold_until_spotify_agrees():
+    out = _node("""
+let n = { linked: true, track: "A", duration_ms: 200000, progress_ms: 0, shuffle: false, repeat: "off" };
+const seen = [];
+const call = P.commands(function () {}, function () {});
+const m = P.modes({
+  now: function () { return n; },
+  render: function () { seen.push([n.shuffle, n.repeat]); },
+  send: call,
+  moved: function (ms) { n.progress_ms = ms; },
+});
+replies["/api/spotify/shuffle"] = { status: 409, body: { detail: "no" } };
+await m.shuffle();
+delete replies["/api/spotify/shuffle"];
+await m.shuffle();
+const held = m.hold(Object.assign({}, n, { shuffle: false })).shuffle;
+m.repeat(); m.repeat(); await m.repeat();
+await m.seek(String(P.SEEK_STEPS / 4));
+m.drag(String(P.SEEK_STEPS / 4));
+n = Object.assign({}, n, { track: "B" });
+await m.seek(String(P.SEEK_STEPS / 4));
+m.drag(String(P.SEEK_STEPS / 4));
+await m.seek(String(P.SEEK_STEPS / 2));
+await flush();
+const stale = P.modesOn(Object.assign({}, n, { stale: true }));
+console.log(JSON.stringify([seen, held, n.progress_ms, calls.map(function (c) { return c.body; }), stale]));
+""")
+    seen, held, progress, bodies, stale = out
+    assert seen[:3] == [[True, "off"], [False, "off"], [True, "off"]]
+    assert [r for _, r in seen[3:6]] == ["all", "one", "off"]
+    assert held is True and progress == 100000 and stale is False
+    assert bodies == [
+        '{"on":true}',
+        '{"on":true}',
+        '{"mode":"all"}',
+        '{"mode":"one"}',
+        '{"mode":"off"}',
+        '{"ms":100000}',
+    ]

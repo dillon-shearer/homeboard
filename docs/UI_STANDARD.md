@@ -166,6 +166,7 @@ Where it shows today: not built yet.
 - Control Panel: the screen behind goes 60% dark and the panel sits inside a wider gap.
 - Night dim: on by default, 10:00 PM to 40%, 8:00 AM to 100%, editable on the phone, on/off on the board.
 - Photo collections: a photo can be in several; uploads go to the collection that is open.
+- Spotify Shuffle and Repeat are buttons with the pressed look (.on) when on, not checkboxes, so they sit with the transport buttons. Repeat cycles Repeat, Repeat all, Repeat one. The progress bar is a slider; one seek is sent on release. Logic in app/static/player.js (Player.modes).
 - Earlier decisions still in force (project brain rows):
   - #10 Every screen except the slideshow is styled Windows 95 from app/static/win95.css; the kiosk page at / stays a plain photo apart from its Control Panel
   - #25 TV screens are a 2x2 grid of five widget kinds that change content by size; each widget stores its col and row

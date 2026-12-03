@@ -163,3 +163,30 @@ def test_fits_a_360px_phone(chrome, server, fake):
     chrome.wait("document.querySelectorAll('[data-playlist]').length > 0")
     assert chrome.eval("document.scrollingElement.scrollWidth") <= 360
     assert chrome.eval("window.__errors") == []
+
+
+@needs_chrome
+def test_shuffle_repeat_and_seek(chrome, server, fake):
+    _playing_page(chrome, server, fake, duration_ms=200000, shuffle=True, repeat="one")
+    press = "(b => { b.click(); return [b.textContent, b.classList.contains('on')]; })(%s)"
+    shuffle = "document.querySelector('[data-sp=\"shuffle\"]')"
+    repeat = "document.querySelector('[data-sp=\"repeat\"]')"
+    chrome.wait(f"{shuffle}.classList.contains('on') && {repeat}.textContent === 'Repeat one'")
+    assert chrome.eval(press % shuffle) == ["Shuffle", False]
+    assert chrome.eval(press % repeat) == ["Repeat", False]
+    chrome.eval(
+        "(s => { s.value = '500'; s.dispatchEvent(new Event('input', {bubbles: true}));"
+        " s.dispatchEvent(new Event('change', {bubbles: true})); })"
+        "(document.querySelector('.player-seek'))"
+    )
+    _sp_until(lambda: fake.sent("PUT", "/api/spotify/seek"), "the seek call")
+    chrome.wait("window.__inflight === 0")
+    sent = json.loads(chrome.eval("JSON.stringify(window.__sent)"))
+    assert sent == [
+        {"method": "PUT", "url": "/api/spotify/shuffle", "body": {"on": False}},
+        {"method": "PUT", "url": "/api/spotify/repeat", "body": {"mode": "off"}},
+        {"method": "PUT", "url": "/api/spotify/seek", "body": {"ms": 100000}},
+    ]
+    elapsed = chrome.eval("document.querySelectorAll('.player-time')[0].textContent")
+    assert elapsed in ("1:40", "1:41")
+    assert chrome.eval("window.__errors") == []

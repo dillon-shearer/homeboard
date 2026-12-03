@@ -146,6 +146,8 @@ def test_now_playing_from_fake(linked, fake):
         "duration_ms": 200000,
         "volume": 40,
         "device": "Home Board",
+        "shuffle": False,
+        "repeat": "off",
         "stale": False,
     }
     token_call = fake.calls[0]

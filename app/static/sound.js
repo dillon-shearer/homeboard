@@ -58,6 +58,17 @@
       return call("PUT", "/api/spotify/volume", { percent: next });
     },
   });
+  var modes = P.modes({
+    now: function () {
+      return now;
+    },
+    render: render,
+    send: call,
+    moved: function (ms) {
+      now.progress_ms = ms;
+      at = Date.now();
+    },
+  });
 
   function $(id) {
     return document.getElementById(id);
@@ -106,12 +117,21 @@
     ui.status = box.appendChild(el("div", "player-status"));
     ui.progress = box.appendChild(el("div", "player-progress"));
     ui.elapsed = ui.progress.appendChild(el("span", "player-time", "0:00"));
-    ui.bar = ui.progress.appendChild(el("span", "player-bar")).appendChild(el("i"));
+    ui.seek = ui.progress.appendChild(el("input", "player-seek"));
+    ui.seek.type = "range";
+    ui.seek.min = "0";
+    ui.seek.max = String(P.SEEK_STEPS);
+    ui.seek.step = "1";
+    ui.seek.value = "0";
+    ui.seek.setAttribute("aria-label", "Seek");
     ui.total = ui.progress.appendChild(el("span", "player-time", "0:00"));
     ui.transport = box.appendChild(el("div", "player-transport"));
     ui.transport.appendChild(spButton("previous", "Previous"));
     ui.toggle = ui.transport.appendChild(spButton("toggle", "Play"));
     ui.transport.appendChild(spButton("next", "Next"));
+    ui.modes = box.appendChild(el("div", "player-transport"));
+    ui.shuffle = ui.modes.appendChild(spButton("shuffle", "Shuffle"));
+    ui.repeat = ui.modes.appendChild(spButton("repeat", "Repeat"));
     ui.here = box.appendChild(el("div", "player-transport")).appendChild(spButton("here", "Play here"));
     var row = box.appendChild(el("div", "volume-row player-volume"));
     ui.down = row.appendChild(spButton("vol-down", "-"));
@@ -134,6 +154,12 @@
       sendTimer = setTimeout(sendSlider, SEND_MS);
     });
     ui.slider.addEventListener("change", sendSlider);
+    ui.seek.addEventListener("input", function () {
+      ui.elapsed.textContent = formatMs(modes.drag(ui.seek.value));
+    });
+    ui.seek.addEventListener("change", function () {
+      modes.seek(ui.seek.value);
+    });
   }
 
   function showVolume(v) {
@@ -162,6 +188,16 @@
     ui.status.hidden = !ui.status.textContent;
     ui.progress.hidden = !on;
     ui.transport.hidden = !on;
+    ui.modes.hidden = !on;
+    var free = P.modesOn(now);
+    var mode = free ? now.repeat : "off";
+    ui.shuffle.disabled = ui.repeat.disabled = !free;
+    ui.seek.disabled = !free || !now.duration_ms;
+    ui.shuffle.classList.toggle("on", free && !!now.shuffle);
+    ui.shuffle.setAttribute("aria-pressed", free && now.shuffle ? "true" : "false");
+    ui.repeat.classList.toggle("on", mode === "all" || mode === "one");
+    ui.repeat.setAttribute("aria-pressed", mode === "all" || mode === "one" ? "true" : "false");
+    if (ui.repeat.textContent !== P.repeatText(mode)) ui.repeat.textContent = P.repeatText(mode);
     var label = on && now.playing ? "Pause" : "Play";
     if (ui.toggle.textContent !== label) ui.toggle.textContent = label;
     ui.here.parentNode.hidden = !!(now && now.on_board);
@@ -174,10 +210,11 @@
 
   function tick() {
     if (!ui || !live()) return;
+    ui.total.textContent = formatMs(now.duration_ms);
+    if (modes.dragging()) return;
     var ms = progressAt(now, Date.now() - at);
     ui.elapsed.textContent = formatMs(ms);
-    ui.total.textContent = formatMs(now.duration_ms);
-    ui.bar.style.width = (now.duration_ms ? Math.min(100, ms / now.duration_ms * 100) : 0) + "%";
+    ui.seek.value = P.seekValue(now, ms);
   }
 
   function setLinked(on) {
@@ -199,7 +236,7 @@
   }
 
   function apply(n) {
-    now = volumeTap.hold(n);
+    now = modes.hold(volumeTap.hold(n));
     at = Date.now();
     setLinked(n.linked !== false);
     render();
@@ -273,6 +310,10 @@
     } else if (action === "vol-down" || action === "vol-up") {
       if (typeof now.volume !== "number") return;
       stepVolume(action === "vol-up" ? STEP : -STEP);
+    } else if (action === "shuffle") {
+      modes.shuffle();
+    } else if (action === "repeat") {
+      modes.repeat();
     }
   }
 

@@ -36,6 +36,7 @@ DEVICE_EVERY_S = 10
 RESTART_WAIT_S = 20
 RESTART_EVERY_S = 300
 RESTART_TIMEOUT_S = 20
+REPEAT_MODES = {"off": "off", "context": "all", "track": "one"}
 
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
@@ -429,6 +430,8 @@ def _empty(stale=False) -> dict:
         "duration_ms": None,
         "volume": None,
         "device": None,
+        "shuffle": None,
+        "repeat": None,
         "stale": stale,
     }
 
@@ -451,6 +454,8 @@ def _shape(data) -> dict:
         "duration_ms": item.get("duration_ms"),
         "volume": device.get("volume_percent"),
         "device": device.get("name"),
+        "shuffle": bool(data.get("shuffle_state")),
+        "repeat": REPEAT_MODES.get(data.get("repeat_state"), "off"),
         "stale": False,
     }
 
@@ -489,7 +494,17 @@ def _seen(now) -> tuple:
     now = now or {}
     return tuple(
         now.get(k)
-        for k in ("track", "artist", "album", "cover", "duration_ms", "playing", "device")
+        for k in (
+            "track",
+            "artist",
+            "album",
+            "cover",
+            "duration_ms",
+            "playing",
+            "device",
+            "shuffle",
+            "repeat",
+        )
     )
 
 
