@@ -392,3 +392,18 @@ def test_taps_show_at_once_go_back_on_failure_and_hold_a_lagging_reply(chrome, s
     assert here["down"] == ["here"]
     assert playlist["down"] == ["pl-dinner"]
     assert chrome.eval("window.__errors") == []
+
+
+@needs_chrome
+def test_queue_song_tap_shows_that_song_before_the_reply(chrome, server, fake, edits):
+    first = _queue_page(chrome, server, fake)
+    chrome.wait("window.__inflight === 0")
+    edits.gate.clear()
+    chrome.eval("document.querySelectorAll('#queue .sp-qsong')[1].click()")
+    out = _until(lambda: _json(chrome, TAPPED), lambda o: o and o["track"] == SP_QUEUE[1]["title"])
+    edits.gate.set()
+    chrome.wait("window.__inflight === 0")
+
+    assert out["track"] == SP_QUEUE[1]["title"]
+    assert out["queue"] == first["texts"][2:]
+    assert chrome.eval("window.__errors") == []
