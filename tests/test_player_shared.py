@@ -623,3 +623,74 @@ console.log(JSON.stringify(out));
     assert out["back"] == ["Old", None]
     assert out["backFailed"] == ["Three", "Three", None]
     assert out["secondFailed"] == ["One", "One"]
+
+
+@needs_node
+def test_transport_overlapping_taps_that_fail_go_back_to_the_song_and_queue_before_them():
+    out = _node("""
+const A = { linked: true, track: "A", artist: "a", duration_ms: 100000, progress_ms: 5000, playing: false };
+const full = { songs: [{ uri: "b", title: "B" }, { uri: "c", title: "C" }, { uri: "d", title: "D" }] };
+let n, list;
+const t = P.transport({
+  now: function () { return n; },
+  set: function (v) { n = v; },
+  render: function () {},
+  list: function () { return list; },
+  setList: function (v) { list = v; },
+});
+function held() {
+  let answer;
+  const p = new Promise(function (r) { answer = r; });
+  return { request: function () { return p; }, answer: answer };
+}
+function titles() { return list.songs.map(function (s) { return s.title; }); }
+function reset() { n = A; list = full; t.hold(Object.assign({}, A, { track: "Other" })); n = A; }
+const out = {};
+const realNow = Date.now;
+
+reset();
+let r1 = held(), r2 = held();
+let p1 = t.next(r1.request), p2 = t.next(r2.request);
+out.shown = [n.track, titles()];
+r1.answer(false);
+await p1;
+r2.answer(false);
+await p2;
+out.bothFailed = [n.track, titles(), t.hold(A).track];
+Date.now = function () { return realNow() + 60000; };
+out.later = t.hold(A).track;
+Date.now = realNow;
+
+reset();
+r1 = held(); r2 = held();
+p1 = t.next(r1.request); p2 = t.next(r2.request);
+r1.answer(true);
+await p1;
+r2.answer(false);
+await p2;
+out.secondFailed = [n.track, titles(), t.hold(A).track];
+Date.now = function () { return realNow() + 6000; };
+out.holdEnds = t.hold(A).track;
+Date.now = realNow;
+
+reset();
+r1 = held(); r2 = held();
+p1 = t.next(r1.request);
+const beforeJump = list;
+list = { songs: list.songs.slice(1) };
+p2 = t.jump(beforeJump.songs[0], r2.request);
+out.jumped = n.track;
+r1.answer(false);
+await p1;
+list = beforeJump;
+r2.answer(false);
+await p2;
+out.nextThenJump = [n.track, titles(), t.hold(A).track];
+console.log(JSON.stringify(out));
+""")
+    assert out["shown"] == ["C", ["D"]]
+    assert out["bothFailed"] == ["A", ["B", "C", "D"], "A"]
+    assert out["later"] == "A"
+    assert out["secondFailed"] == ["B", ["C", "D"], "B"]
+    assert out["holdEnds"] == "A"
+    assert out["nextThenJump"] == ["A", ["B", "C", "D"], "A"]

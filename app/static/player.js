@@ -354,8 +354,9 @@
   }
 
   function transport(o) {
-    var held = null;
+    var taps = [];
     var pending = null;
+    var lost = null;
 
     function since() {
       return o.since ? o.since() : 0;
@@ -371,7 +372,31 @@
       return Object.assign({}, n, { progress_ms: progressAt(n, since()) });
     }
 
-    function show(song, request) {
+    function live() {
+      var top = taps[taps.length - 1];
+      if (top && Date.now() > top.until) taps = [];
+      return taps.length ? taps[taps.length - 1] : null;
+    }
+
+    function relist() {
+      if (!lost || lost.afters.indexOf(o.list()) < 0) return;
+      var list = lost.list;
+      lost = null;
+      o.setList(list);
+    }
+
+    function failed(mine) {
+      var i = taps.indexOf(mine);
+      if (i >= 0) {
+        var gone = taps.splice(i).filter(function (t) { return t.after; });
+        if (gone.length) lost = { afters: gone.map(function (t) { return t.after; }), list: gone[0].list };
+        o.set(Object.assign({}, mine.before, { progress_ms: progressAt(mine.before, Date.now() - mine.at) }));
+      }
+      relist();
+      return false;
+    }
+
+    function show(song, request, list, after) {
       var before = snapshot();
       if (!before || !song) return request();
       var shown = Object.assign({}, before, {
@@ -383,33 +408,28 @@
         progress_ms: 0,
         playing: true,
       });
-      var prior = held;
-      var mine = { now: shown, uri: song.uri, at: Date.now(), until: Infinity,
-        ignore: (held ? held.ignore : []).concat([track(before)]) };
-      held = mine;
+      var mine = { now: shown, uri: song.uri, at: Date.now(), until: Infinity, before: before, track: track(before),
+        list: list, after: after };
+      live();
+      taps.push(mine);
       pending = null;
+      if (after) o.setList(after);
       o.set(shown);
       return request().then(function (ok) {
-        if (held !== mine) return ok;
-        if (ok) {
-          mine.until = Date.now() + MODE_HOLD_MS;
-          return true;
-        }
-        held = prior && Date.now() <= prior.until ? prior : null;
-        o.set(Object.assign({}, before, { progress_ms: progressAt(before, Date.now() - mine.at) }));
-        return false;
+        if (!ok) return failed(mine);
+        mine.until = Date.now() + MODE_HOLD_MS;
+        return true;
       });
     }
 
     function start(key, request) {
       var mine = pending = { key: key, answered: false };
-      var prior = held;
-      held = null;
+      var old = taps.slice();
       o.render();
       return request().then(function (ok) {
+        if (ok) taps = taps.filter(function (t) { return old.indexOf(t) < 0; });
         if (pending !== mine) return ok;
         if (!ok) {
-          if (!held && prior && Date.now() <= prior.until) held = prior;
           pending = null;
           o.render();
           return false;
@@ -428,46 +448,45 @@
       var list = o.list();
       var songs = songsOf(list);
       if (!songs || !songs[0] || !snapshot()) return start("next", request);
-      var after = Object.assign({}, list, { songs: songs.slice(1) });
-      o.setList(after);
-      return show(songs[0], request).then(function (ok) {
-        if (!ok && o.list() === after) o.setList(list);
-        return ok;
-      });
+      return show(songs[0], request, list, Object.assign({}, list, { songs: songs.slice(1) }));
     }
 
     function hold(n) {
       if (pending && pending.answered) pending = null;
-      if (!n || !held) return n;
-      if (Date.now() > held.until || !n.track || held.ignore.indexOf(track(n)) < 0) {
-        held = null;
+      var top = live();
+      if (!n || !top) return n;
+      var seen = track(n);
+      if (!n.track || !taps.some(function (t) { return t.track === seen; })) {
+        taps = [];
         return n;
       }
-      var h = held.now;
+      var h = top.now;
       var cur = o.now();
-      var live = cur && track(cur) === track(h);
+      var same = cur && track(cur) === track(h);
       return Object.assign({}, n, {
         track: h.track,
         artist: h.artist,
         album: h.album,
         cover: h.cover,
         duration_ms: h.duration_ms,
-        playing: live ? cur.playing : h.playing,
-        progress_ms: live ? progressAt(cur, since()) : progressAt(h, Date.now() - held.at),
+        playing: same ? cur.playing : h.playing,
+        progress_ms: same ? progressAt(cur, since()) : progressAt(h, Date.now() - top.at),
       });
     }
 
     function holdQueue(reply) {
       var songs = songsOf(reply);
-      if (!held || !held.uri || !songs || !songs[0] || songs[0].uri !== held.uri || Date.now() > held.until) {
-        return reply;
-      }
-      return Object.assign({}, reply, { songs: songs.slice(1) });
+      if (!songs || !live()) return reply;
+      var i = 0;
+      taps.forEach(function (t) {
+        if (t.uri && songs[i] && songs[i].uri === t.uri) i++;
+      });
+      return i ? Object.assign({}, reply, { songs: songs.slice(i) }) : reply;
     }
 
     return {
       next: next,
-      jump: show,
+      jump: function (song, request) { return show(song, request); },
       start: start,
       hold: hold,
       holdQueue: holdQueue,
