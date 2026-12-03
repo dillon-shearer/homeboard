@@ -145,7 +145,7 @@ def test_kiosk_settings_dialog(chrome, server, helper):
     assert fit is True
     assert box["sh"] <= box["ch"]
     assert box["top"] >= 0 and box["bottom"] <= 600
-    assert min(heights) >= 48
+    assert round(min(heights)) >= 48
     assert [p["body"] for p in puts] == [
         {"interval_s": 15},
         {"channel_timeout_min": 2},

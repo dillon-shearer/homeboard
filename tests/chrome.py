@@ -185,6 +185,16 @@ LAYOUT_JS = """(rootSel) => {
     if (meet(a.getBoundingClientRect(), b.getBoundingClientRect()))
       bad.add(name(b) + ' overlaps ' + name(a));
   })));
+  const solid = el => !el.matches(LEGEND) && getComputedStyle(el).position !== 'fixed' &&
+    el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().height > 1;
+  all.forEach(up => {
+    const kids = [...up.children].filter(k => k instanceof HTMLElement && shown(k) && solid(k));
+    kids.forEach((a, i) => kids.slice(i + 1).forEach(b => {
+      if (a.matches(BOX) && b.matches(BOX)) return;
+      if (meet(a.getBoundingClientRect(), b.getBoundingClientRect()))
+        bad.add(name(b) + ' overlaps ' + name(a));
+    }));
+  });
   all.forEach(el => {
     if (el === root || el.matches(LEGEND)) return;
     if (!(el.matches(BOX) || el.matches(ITEM) || ownText(el))) return;

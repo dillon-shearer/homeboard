@@ -120,7 +120,10 @@ MUSIC = {
     "volume": 45,
     "device": "Kitchen phone",
 }
-FORCED = "#control-panel .cp-screens { margin-bottom: -120px; }"
+FORCED = [
+    "#control-panel .cp-screens { margin-bottom: -120px; }",
+    "#control-panel .cp-photos { margin-top: -50px; }",
+]
 
 
 @needs_chrome
@@ -153,15 +156,15 @@ def test_control_panel_screens_speaker_and_brightness(chrome, server, helper, mo
         " n.hidden = false; })(document.getElementById('cp-photo-note'))"
     )
     worst = layout_problems(chrome, "#control-panel")
-    chrome.eval(
-        "(s => { s.id = 'forced'; s.textContent = " + repr(FORCED) + ";"
-        " document.head.appendChild(s); })(document.createElement('style'))"
-    )
-    forced = layout_problems(chrome, "#control-panel")
-    chrome.eval(
-        "document.getElementById('forced').remove();"
-        " document.getElementById('cp-photo-note').hidden = true"
-    )
+    forced = []
+    for style in FORCED:
+        chrome.eval(
+            "(s => { s.id = 'forced'; s.textContent = " + json.dumps(style) + ";"
+            " document.head.appendChild(s); })(document.createElement('style'))"
+        )
+        forced.append(layout_problems(chrome, "#control-panel"))
+        chrome.eval("document.getElementById('forced').remove()")
+    chrome.eval("document.getElementById('cp-photo-note').hidden = true")
     unforced = layout_problems(chrome, "#control-panel")
     shade = chrome.eval(
         "(() => { const s = document.getElementById('cp-shade'), r = s.getBoundingClientRect(),"
@@ -223,7 +226,8 @@ def test_control_panel_screens_speaker_and_brightness(chrome, server, helper, mo
     errors = chrome.eval("window.__errors")
 
     assert worst == [], "; ".join(worst)
-    assert any(p.endswith("overlaps cp-screens") for p in forced), forced
+    assert any(p.endswith("overlaps cp-screens") for p in forced[0]), forced[0]
+    assert any("cp-photos" in p and "overlaps" in p for p in forced[1]), forced[1]
     assert unforced == [], unforced
     assert sideways_hidden is True
     assert strip_open is True and strip_channel == "photos" and strip_sent == []
