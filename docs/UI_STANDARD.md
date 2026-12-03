@@ -62,12 +62,12 @@ Where it shows today: app/templates/admin.html (the photo grid shows every photo
 ### L3
 On the board nothing is cut off without a way to reach it: it scrolls under the finger.
 
-Where it shows today: app/static/tv.css (.tv-card ul.sp-pls, the Spotify playlist list, scrolls with overflow-y: auto and touch-action: pan-y).
+Where it shows today: app/static/tv.css (.tv-card ul.sp-pls and ul.sp-queue, the Spotify playlist and queue lists, scroll with overflow-y: auto and touch-action: pan-y, and keep their place across redraws).
 
 ### L4
 Text never spills out of its box: names are one line ending in "...", titles wrap to 2 lines at most.
 
-Where it shows today: app/static/tv.css (one-line names with text-overflow: ellipsis; .sp-track title clamped to 2 lines).
+Where it shows today: app/static/tv.css (one-line names with text-overflow: ellipsis, like the full-screen Spotify artist, album, "From" and queue rows; .sp-track title clamped to 2 lines), checked with 80-character names by tests/test_tv_spotify_columns.py.
 
 ### L5
 Photo screen: things in the same row never overlap. Caption wraps to 3 lines, shrinks to a floor, then "...".
@@ -89,7 +89,7 @@ Where it shows today: app/static/win95.css (44px phone minimum) and app/static/d
 ### T2
 Board text floor: 18px (3vh at 600px tall). Checked at 1024x600.
 
-Where it shows today: app/static/tv.css (3vh floors, the Spotify device line included at every size), checked by tests/test_tv_touchscreen.py at 1024x600.
+Where it shows today: app/static/tv.css (3vh floors, the Spotify device line included at every size), checked by tests/test_tv_touchscreen.py at 1024x600; every text in the full-screen Spotify widget is checked by tests/test_tv_spotify_columns.py.
 
 ### T3
 Every tap shows its result at once; the server confirms after. On failure the control goes back and a message shows.
@@ -172,6 +172,7 @@ Where it shows today: not built yet.
 - Night dim: on by default, 10:00 PM to 40%, 8:00 AM to 100%, editable on the phone, on/off on the board.
 - Photo collections: a photo can be in several; uploads go to the collection that is open.
 - Spotify Shuffle and Repeat are buttons with the pressed look (.on) when on, not checkboxes, so they sit with the transport buttons. Repeat cycles Repeat, Repeat all, Repeat one. The progress bar is a slider; one seek is sent on release. Logic in app/static/player.js (Player.modes).
+- Full-screen (2x2) Spotify widget (picked from a choice sheet 2026-12-02): no "Spotify" heading. Left half: cover (28vh, sunken edge) with title, artist, album, "From <playlist>" and the device line beside it; under it the progress slider with a small handle and one "0:42 / 3:45" text, then Back / Play or Pause / Next as word buttons of the same size, then Shuffle and Repeat as picture buttons on their own row (Repeat one adds a small "1"), then the volume row "- slider +" with no percent and a small square speaker button (picture only) at its end. With nothing playing the speaker stays the wide button with words. Right half: Queue and Playlists tabs (a segmented button row, L2), Queue open first, one list at a time; the playing playlist has the navy highlight with white text. Queue rows are one line: small cover, then "Title - Artist". Queue row building lives in app/static/player.js (Player.queueRows).
 - Control Panel layout (option A, chosen 2026-12-02): Screens is one full-width row of icons on top that scrolls sideways (L3) and marks the channel showing now; under it Sound, Picture and Board sit side by side. Checked by scripts/shot.py --control-panel.
 - Earlier decisions still in force (project brain rows):
   - #10 Every screen except the slideshow is styled Windows 95 from app/static/win95.css; the kiosk page at / stays a plain photo apart from its Control Panel

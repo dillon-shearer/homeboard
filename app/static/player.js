@@ -11,6 +11,9 @@
   var RELEASE_MS = 300;
   var REPEAT_NEXT = { off: "all", all: "one", one: "off" };
   var REPEAT_TEXT = { off: "Repeat", all: "Repeat all", one: "Repeat one" };
+  var QUEUE_LOADING_TEXT = "Loading...";
+  var QUEUE_EMPTY_TEXT = "Nothing in the queue. Pick a playlist.";
+  var QUEUE_SIGNIN_TEXT = "Sign in to Spotify again on your phone: Settings.";
   var trustedAt = 0;
 
   function getJSON(url) {
@@ -370,6 +373,41 @@
     return n.on_board ? "Playing on Home Board" : "Playing on " + n.device;
   }
 
+  function queueText(song) {
+    var title = (song && song.title) || "Unknown song";
+    return song && song.artist ? title + " - " + song.artist : title;
+  }
+
+  function queueNote(reply) {
+    if (!reply) return QUEUE_LOADING_TEXT;
+    if (reply.needs_signin) return QUEUE_SIGNIN_TEXT;
+    return reply.songs && reply.songs.length ? null : QUEUE_EMPTY_TEXT;
+  }
+
+  function queueRows(reply, thumb) {
+    var ul = document.createElement("ul");
+    ul.className = "sp-queue";
+    var note = queueNote(reply);
+    if (note) {
+      var none = document.createElement("li");
+      none.className = "none";
+      none.textContent = note;
+      ul.appendChild(none);
+      return ul;
+    }
+    reply.songs.forEach(function (song) {
+      var li = document.createElement("li");
+      li.className = "sp-qrow";
+      if (thumb) li.appendChild(thumb(song.cover));
+      var name = document.createElement("span");
+      name.className = "sp-name";
+      name.textContent = queueText(song);
+      li.appendChild(name);
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
   function nextBackoff(seconds) {
     return Math.min(seconds * 2, MAX_BACKOFF_S);
   }
@@ -451,6 +489,9 @@
     backoffMs: backoffMs,
     staleText: staleText,
     deviceText: deviceText,
+    queueText: queueText,
+    queueNote: queueNote,
+    queueRows: queueRows,
     nextBackoff: nextBackoff,
     events: events,
     holdStep: holdStep,
