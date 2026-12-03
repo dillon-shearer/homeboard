@@ -206,6 +206,16 @@ def test_x_removes_with_undo_and_a_tap_jumps(chrome, server, fake, edits):  # no
     chrome.eval("document.querySelectorAll('.sp-queue [data-sp=\"jump\"]')[0].click()")
     changed = _queue(chrome, lambda o: o["msg"] == "The queue changed. Try again.")
     refetched = _until(lambda: len(fake.sent("GET", "/api/spotify/queue")), lambda n: n > asked)
+    del edits.fail["jump"]
+    for name, action in (("remove", "remove"), ("jump", "jump")):
+        chrome.eval("window.__test.skip(5000)")
+        chrome.wait("!window.__inflight")
+        edits.fail[name] = 502
+        chrome.eval(f"document.querySelector('.sp-queue [data-sp=\\\"{action}\\\"]').click()")
+        word = "remove" if name == "remove" else "play"
+        text = f"Could not {word} the song. Try again."
+        failed = _queue(chrome, lambda o: o["msg"] == text and len(o["texts"]) == 3)
+        assert failed["texts"] == [_text(s) for s in SP_QUEUE] and not failed["undo"]
     assert first["msg"] is None
     assert gone["texts"] == [_text(SP_QUEUE[1]), _text(SP_QUEUE[2])]
     assert gone["msg"] == "Removed Paper Boats.Undo" and gone["undo"]
