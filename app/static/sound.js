@@ -28,6 +28,9 @@
   var polls = 0;
   var timer = null;
   var noteTimer = null;
+  var queueTimer = null;
+  var queue = null;
+  var queueSig = null;
   var sendTimer = null;
   var touchedAt = 0;
   var sound = null;
@@ -70,6 +73,19 @@
     },
   });
 
+  var queueEdit = P.queueEdit({
+    list: function () {
+      return queue;
+    },
+    set: function (reply) {
+      queue = reply;
+      renderQueue();
+    },
+    render: renderQueue,
+    note: queueNote,
+    refetch: loadQueue,
+  });
+
   function $(id) {
     return document.getElementById(id);
   }
@@ -95,6 +111,64 @@
     p.hidden = !text;
     clearTimeout(noteTimer);
     if (text) noteTimer = setTimeout(function () { note(""); }, NOTE_MS);
+  }
+
+  function queueNote(text) {
+    var p = $("queue-note");
+    p.textContent = text || "";
+    p.hidden = !text;
+    clearTimeout(queueTimer);
+    if (text) queueTimer = setTimeout(function () { queueNote(""); }, NOTE_MS);
+  }
+
+  function queueThumb(url) {
+    var box = el("span", "queue-thumb" + (url ? "" : " none"));
+    if (url) {
+      var img = box.appendChild(el("img"));
+      img.alt = "";
+      img.src = url;
+    }
+    return box;
+  }
+
+  function renderQueue() {
+    if (!linked || queueEdit.dragging()) return;
+    var removed = queueEdit.removed();
+    var sig = JSON.stringify([queue, removed]);
+    if (sig === queueSig) return;
+    queueSig = sig;
+    var signin = !!(queue && queue.needs_signin);
+    var box = $("queue");
+    box.textContent = "";
+    $("queue-signin").hidden = !signin;
+    if (!signin) {
+      var ul = box.appendChild(P.queueRows(queue, queueThumb));
+      Array.prototype.forEach.call(ul.querySelectorAll(".sp-qx"), function (x) {
+        x.classList.add("w95-btn");
+      });
+    }
+    $("queue-undo-text").textContent = removed || "";
+    $("queue-undo").hidden = !removed;
+  }
+
+  function loadQueue() {
+    if (!linked) return Promise.resolve();
+    var since = queueEdit.version();
+    return getJSON("/api/spotify/queue").then(function (reply) {
+      if (!linked) return;
+      queue = queueEdit.hold(reply, since);
+      renderQueue();
+    }, function () {});
+  }
+
+  function queueTap(btn) {
+    var action = btn.getAttribute("data-sp");
+    if (action !== "jump" && action !== "remove") return false;
+    var row = btn.closest("[data-index]");
+    var index = row ? Number(row.getAttribute("data-index")) : -1;
+    if (action === "jump") queueEdit.jump(index);
+    else queueEdit.remove(index);
+    return true;
   }
 
   function spButton(action, label) {
@@ -223,15 +297,23 @@
     $("not-linked").hidden = on;
     $("speaker-group").hidden = !on;
     $("playlists-group").hidden = !on;
+    $("queue-group").hidden = !on;
     $("spotify-state").hidden = true;
+    queue = null;
+    queueSig = null;
     if (on) {
       buildPlayer();
+      renderQueue();
       loadExtras();
     } else {
       ui = null;
       $("player").textContent = "";
       $("board-playlists").textContent = "";
+      $("queue").textContent = "";
+      $("queue-signin").hidden = true;
+      $("queue-undo").hidden = true;
       note("");
+      queueNote("");
     }
   }
 
@@ -369,6 +451,7 @@
   function loadExtras() {
     loadSpeaker();
     loadShown();
+    loadQueue();
   }
 
   function toggleSpeaker() {
@@ -392,11 +475,14 @@
     if (!b) return;
     if (b.hasAttribute("data-playlist")) {
       call("POST", "/api/spotify/play-playlist", { id: b.getAttribute("data-playlist") });
-    } else {
+    } else if (!queueTap(b)) {
       tap(b);
     }
   });
   $("speaker-toggle").addEventListener("click", toggleSpeaker);
+  $("queue-undo-btn").addEventListener("click", function () {
+    queueEdit.undo();
+  });
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState !== "visible") return;
     poll();
@@ -404,7 +490,7 @@
   });
   setInterval(tick, TICK_MS);
 
-  P.events({ "hello": poll, "spotify_changed": poll });
+  P.events({ "hello": poll, "spotify_changed": [poll, loadQueue] });
   loadSpeaker();
   poll();
 })();
