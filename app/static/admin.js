@@ -28,6 +28,27 @@
     return patch;
   }
 
+  function sameIds(a, b) {
+    if (a.length !== b.length) return false;
+    var x = a.slice().sort();
+    var y = b.slice().sort();
+    for (var i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+    return true;
+  }
+
+  function mergeOrder(all, tabIds) {
+    var known = tabIds.filter(function (id) { return all.indexOf(id) !== -1; });
+    var next = 0;
+    return all.map(function (id) {
+      return known.indexOf(id) !== -1 ? known[next++] : id;
+    });
+  }
+
+  function nameError(status, detail, fallback) {
+    if (status === 422 && /already/.test(detail || "")) return "That name is already used.";
+    return fallback;
+  }
+
   function focusAxis(start, delta, overflow) {
     if (!(overflow > 0.5)) return 50;
     var v = start - (delta * 100) / overflow;
@@ -56,6 +77,7 @@
   }
 
   var ICON_EYE_OFF = "M1 6C3 3 9 3 11 6C9 9 3 9 1 6ZM5 6a1 1 0 1 0 2 0a1 1 0 1 0-2 0M1.5 10.5L10.5 1.5";
+  var ICON_TICK = "M2 6.5L5 9.5L10.5 2.5";
 
   function makeBadge(cls) {
     var badge = document.createElement("span");
@@ -91,6 +113,9 @@
     });
     setBadge(tile, "badge-cc", !!p.caption, function (b) {
       b.textContent = "CC";
+    });
+    setBadge(tile, "badge-none", Array.isArray(p.collection_ids) && !p.collection_ids.length, function (b) {
+      b.textContent = "No collection";
     });
   }
 
@@ -160,7 +185,7 @@
     return "Card almost full: " + (Math.max(0, freeBytes) / 1e9).toFixed(1) + " GB left";
   }
 
-  var Admin = { moveId: moveId, runLimited: runLimited, isSupported: isSupported, photoPatch: photoPatch, buildTile: buildTile, setTileState: setTileState, diskWarning: diskWarning, focusFromDrag: focusFromDrag };
+  var Admin = { moveId: moveId, runLimited: runLimited, isSupported: isSupported, photoPatch: photoPatch, buildTile: buildTile, setTileState: setTileState, diskWarning: diskWarning, focusFromDrag: focusFromDrag, sameIds: sameIds, mergeOrder: mergeOrder, nameError: nameError };
   root.Admin = Admin;
   if (typeof module !== "undefined" && module.exports) module.exports = Admin;
   if (typeof document === "undefined") return;
@@ -219,7 +244,6 @@
   function loadStatus() {
     return getJSON("/api/status").then(function (s) {
       setDisplayState(s.display_connected ? "Display online" : "Display offline");
-      setCount(s.photo_count);
       nowShowingId = s.current_photo_id == null ? null : s.current_photo_id;
       renderNowShowing();
       var warn = diskWarning(s.disk_free_bytes);
@@ -255,8 +279,299 @@
     return null;
   }
 
+  var collections = [];
+  var tab = null;
+  var collEdit = null;
+  var naming = false;
+
+  function gridUrl() {
+    return tab == null ? "/api/photos?all=1" : "/api/photos?all=1&collection=" + tab;
+  }
+
+  function currentCollection() {
+    for (var i = 0; i < collections.length; i++) if (collections[i].id === tab) return collections[i];
+    return null;
+  }
+
+  function findCollection(id) {
+    for (var i = 0; i < collections.length; i++) if (collections[i].id === id) return collections[i];
+    return null;
+  }
+
+  function loadCollections() {
+    return getJSON("/api/collections").then(function (list) {
+      collections = Array.isArray(list) ? list : [];
+      if (tab != null && !currentCollection()) {
+        tab = null;
+        shown = FIRST_PAGE;
+      }
+      renderTabs();
+    }).catch(function () {});
+  }
+
+  function tabButton(id, on) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "tab" + (on ? " on" : "");
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", on ? "true" : "false");
+    b.setAttribute("data-id", id);
+    return b;
+  }
+
+  function tabText(b, cls, text) {
+    var span = document.createElement("span");
+    span.className = cls;
+    span.textContent = text;
+    b.appendChild(span);
+  }
+
+  function renderTabs() {
+    var tabs = $("tabs");
+    var act = document.activeElement;
+    var keep = act && act.parentNode === tabs ? act.getAttribute("data-id") : null;
+    tabs.textContent = "";
+    var all = tabButton("all", tab == null);
+    tabText(all, "tab-name", "All photos");
+    tabs.appendChild(all);
+    collections.forEach(function (c) {
+      var b = tabButton(String(c.id), c.id === tab);
+      if (c.active) b.appendChild(svgIcon(ICON_TICK));
+      tabText(b, "tab-name", c.name);
+      tabText(b, "tab-count", "(" + c.count + ")");
+      b.setAttribute("aria-label", c.name + ", " + c.count + (c.count === 1 ? " photo" : " photos") + (c.active ? ", showing on the board" : ""));
+      tabs.appendChild(b);
+    });
+    var add = document.createElement("button");
+    add.type = "button";
+    add.className = "tab add";
+    add.setAttribute("data-id", "add");
+    add.title = "New collection";
+    add.setAttribute("aria-label", "New collection");
+    add.textContent = "+";
+    tabs.appendChild(add);
+    renderBar();
+    if (keep === null) return;
+    for (var i = 0; i < tabs.children.length; i++) {
+      if (tabs.children[i].getAttribute("data-id") === keep) tabs.children[i].focus();
+    }
+  }
+
+  function renderBar() {
+    var c = currentCollection();
+    $("coll-bar").hidden = !c;
+    if (c) $("coll-active").checked = !!c.active;
+    $("grid-empty").textContent = c
+      ? "Nothing in this collection yet. Tap Add Photos, or open a photo and tick " + c.name + "."
+      : "No photos yet. Tap Add Photos to start.";
+  }
+
+  function selectTab(id) {
+    if (id === tab || drag) return;
+    tab = id;
+    shown = FIRST_PAGE;
+    photos = [];
+    $("grid").textContent = "";
+    $("grid-empty").hidden = true;
+    $("show-more").hidden = true;
+    renderTabs();
+    return refreshGrid();
+  }
+
+  function onTabsClick(e) {
+    var b = e.target.closest && e.target.closest(".tab");
+    if (!b) return;
+    var id = b.getAttribute("data-id");
+    if (id === "add") openName();
+    else selectTab(id === "all" ? null : Number(id));
+  }
+
+  function onActiveChange() {
+    var c = currentCollection();
+    if (!c) return;
+    var on = $("coll-active").checked;
+    c.active = on;
+    renderTabs();
+    return send("PATCH", "/api/collections/" + c.id, { active: on }).catch(function () {
+      c.active = !on;
+      renderTabs();
+      showError("Could not save the collection. Try again.");
+    });
+  }
+
+  function errorText(err, fallback) {
+    if (!err || !err.response) return Promise.resolve(fallback);
+    return err.response.json().then(function (body) {
+      return nameError(err.status, body && body.detail, fallback);
+    }, function () {
+      return fallback;
+    });
+  }
+
+  function openName() {
+    if (dialogTile || collEdit != null || naming) return;
+    naming = true;
+    $("name-input").value = "";
+    $("name-dialog").hidden = false;
+    $("name-input").focus();
+  }
+
+  function closeName() {
+    $("name-dialog").hidden = true;
+    naming = false;
+    var tabs = $("tabs");
+    var add = tabs.children[tabs.children.length - 1];
+    if (add) add.focus();
+    if (gridStale) refreshGrid();
+  }
+
+  function saveName() {
+    var name = $("name-input").value.trim();
+    var btn = $("name-save");
+    if (!name) {
+      $("name-input").focus();
+      return;
+    }
+    if (btn.disabled) return;
+    btn.disabled = true;
+    return send("POST", "/api/collections", { name: name }).then(function (r) {
+      return r.json();
+    }).then(function (c) {
+      closeName();
+      return selectTab(c.id);
+    }, function (err) {
+      return errorText(err, "Could not make the collection. Try again.").then(showError);
+    }).then(function () {
+      btn.disabled = false;
+    });
+  }
+
+  function showCollPart(name) {
+    $("coll-edit").hidden = name !== "edit";
+    $("coll-confirm").hidden = name !== "confirm";
+  }
+
+  function openColl() {
+    var c = currentCollection();
+    if (!c || dialogTile || collEdit != null || naming) return;
+    collEdit = c.id;
+    $("coll-title").textContent = c.name;
+    $("coll-name").value = c.name;
+    showCollPart("edit");
+    $("coll-dialog").hidden = false;
+    $("coll-name").focus();
+  }
+
+  function closeColl() {
+    $("coll-dialog").hidden = true;
+    collEdit = null;
+    $("coll-options").focus();
+    if (gridStale) refreshGrid();
+  }
+
+  function saveColl() {
+    var c = findCollection(collEdit);
+    if (!c) {
+      closeColl();
+      return;
+    }
+    var name = $("coll-name").value.trim();
+    if (!name) {
+      $("coll-name").focus();
+      return;
+    }
+    if (name === c.name) {
+      closeColl();
+      return;
+    }
+    var btn = $("coll-save");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    return send("PATCH", "/api/collections/" + c.id, { name: name }).then(function () {
+      c.name = name;
+      if (collEdit === c.id) closeColl();
+      renderTabs();
+    }, function (err) {
+      return errorText(err, "Could not save the collection. Try again.").then(showError);
+    }).then(function () {
+      btn.disabled = false;
+    });
+  }
+
+  function askDeleteColl() {
+    if (collections.length <= 1) {
+      showError("Keep at least one collection.");
+      return;
+    }
+    showCollPart("confirm");
+    $("coll-confirm-delete").focus();
+  }
+
+  function cancelDeleteColl() {
+    showCollPart("edit");
+    $("coll-delete").focus();
+  }
+
+  function deleteColl() {
+    var id = collEdit;
+    closeColl();
+    if (id == null) return;
+    return send("DELETE", "/api/collections/" + id).then(function () {
+      if (tab === id) selectTab(null);
+      else refreshGrid();
+    }, function (err) {
+      showError(err && err.status === 409 ? "Keep at least one collection." : "Could not delete the collection. Try again.");
+    });
+  }
+
+  function onEnter(fn) {
+    return function (e) {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      fn();
+    };
+  }
+
+  function renderPhotoColls(p) {
+    var ul = $("photo-colls");
+    ul.textContent = "";
+    var mine = p.collection_ids || [];
+    collections.forEach(function (c) {
+      var li = document.createElement("li");
+      var label = document.createElement("label");
+      label.className = "w95-check";
+      var box = document.createElement("input");
+      box.type = "checkbox";
+      box.setAttribute("data-id", c.id);
+      box.checked = mine.indexOf(c.id) !== -1;
+      var name = document.createElement("span");
+      name.textContent = c.name;
+      label.appendChild(box);
+      label.appendChild(name);
+      li.appendChild(label);
+      ul.appendChild(li);
+    });
+    ul.hidden = !collections.length;
+    if (root.ShowAll && ul.parentNode) {
+      root.ShowAll.apply(ul, { ticked: function (li) { return li.querySelector("input").checked; } });
+    }
+  }
+
+  function pickedColls() {
+    var items = $("photo-colls").children;
+    if (!items.length) return null;
+    var ids = [];
+    for (var i = 0; i < items.length; i++) {
+      var box = items[i].querySelector("input");
+      if (box.checked) ids.push(Number(box.getAttribute("data-id")));
+    }
+    return ids;
+  }
+
   function loadGrid() {
-    return getJSON("/api/photos?all=1").then(function (list) {
+    var want = tab;
+    return getJSON(gridUrl()).then(function (list) {
+      if (want !== tab) return;
       photos = list;
       $("grid-error").hidden = true;
       renderGrid();
@@ -270,7 +585,7 @@
     gridStale = false;
     var retry = $("grid-retry");
     retry.disabled = true;
-    return loadGrid().catch(function () {
+    return loadCollections().then(loadGrid).catch(function () {
       $("grid-empty").hidden = true;
       $("grid-error").hidden = false;
     }).then(function () {
@@ -339,7 +654,12 @@
       opts.body = JSON.stringify(body);
     }
     return fetch(url, opts).then(function (r) {
-      if (!r.ok) throw new Error("HTTP " + r.status);
+      if (!r.ok) {
+        var err = new Error("HTTP " + r.status);
+        err.status = r.status;
+        err.response = r;
+        throw err;
+      }
       return r;
     });
   }
@@ -401,7 +721,12 @@
       if (gridStale) refreshGrid();
       return;
     }
-    send("PUT", "/api/photos/order", { ids: ids }).catch(function () {
+    var full = tab == null ? Promise.resolve(ids) : getJSON("/api/photos?all=1").then(function (all) {
+      return mergeOrder(all.map(function (p) { return p.id; }), ids);
+    });
+    full.then(function (ids) {
+      return send("PUT", "/api/photos/order", { ids: ids });
+    }).catch(function () {
       applyOrder(d.start);
       showError("Could not save the new order. Try again.");
     }).then(function () {
@@ -513,6 +838,7 @@
     showFocus();
     $("caption-input").value = p.caption || "";
     $("photo-enabled").checked = !!p.enabled;
+    renderPhotoColls(p);
     showDialogPart("edit");
     $("photo-dialog").hidden = false;
     $("caption-input").focus();
@@ -545,6 +871,8 @@
     var patch = photoPatch(p, $("caption-input").value, $("photo-enabled").checked);
     if (focus.x !== (typeof p.focus_x === "number" ? p.focus_x : 50)) patch.focus_x = focus.x;
     if (focus.y !== (typeof p.focus_y === "number" ? p.focus_y : 50)) patch.focus_y = focus.y;
+    var picked = pickedColls();
+    if (picked && !sameIds(picked, p.collection_ids || [])) patch.collection_ids = picked;
     if (!Object.keys(patch).length) {
       closeDialog();
       return;
@@ -554,6 +882,7 @@
     return send("PATCH", "/api/photos/" + tileId(tile), patch).then(function () {
       for (var k in patch) p[k] = patch[k];
       setTileState(tile, p);
+      if (patch.collection_ids) gridStale = true;
       if (dialogTile === tile) closeDialog();
     }).catch(function () {
       showError("Could not save the photo. Try again.");
@@ -616,6 +945,8 @@
     document.addEventListener("keydown", function (e) {
       if (e.key !== "Escape") return;
       if (!$("photo-dialog").hidden) closeDialog();
+      else if (naming) closeName();
+      else if (collEdit != null) closeColl();
       else if (!$("upload-dialog").hidden && !$("upload-close").disabled) closeUpload();
     });
   }
@@ -659,12 +990,12 @@
     };
   }
 
-  function uploadOne(file, row) {
+  function uploadOne(file, row, url) {
     return new Promise(function (resolve) {
       var form = new FormData();
       form.append("files", file, file.name);
       var xhr = new XMLHttpRequest();
-      xhr.open("POST", "/api/photos");
+      xhr.open("POST", url);
       xhr.upload.onprogress = function (e) {
         if (e.lengthComputable) row.progress(Math.round((e.loaded / e.total) * 100));
       };
@@ -703,6 +1034,7 @@
     clearFinishedRows();
     activeBatches++;
     var batch = { running: true };
+    var url = tab == null ? "/api/photos" : "/api/photos?collection=" + tab;
     $("upload-close").disabled = true;
     $("upload-x").hidden = true;
     $("upload-dialog").hidden = false;
@@ -714,7 +1046,7 @@
       else jobs.push({ file: file, row: row });
     });
     runLimited(jobs, UPLOAD_LIMIT, function (job) {
-      return uploadOne(job.file, job.row);
+      return uploadOne(job.file, job.row, url);
     }).then(function () {
       batch.running = false;
       activeBatches--;
@@ -729,7 +1061,7 @@
   }
 
   function onPhotosChanged() {
-    if (drag || dialogTile) {
+    if (drag || dialogTile || naming || collEdit != null) {
       gridStale = true;
       return;
     }
@@ -772,6 +1104,22 @@
     $("upload-backdrop").addEventListener("click", closeUpload);
     initTiles();
     $("grid-retry").addEventListener("click", refreshGrid);
+    $("tabs").addEventListener("click", onTabsClick);
+    $("coll-active").addEventListener("change", onActiveChange);
+    $("coll-options").addEventListener("click", openColl);
+    $("name-save").addEventListener("click", saveName);
+    $("name-input").addEventListener("keydown", onEnter(saveName));
+    $("name-cancel").addEventListener("click", closeName);
+    $("name-close").addEventListener("click", closeName);
+    $("name-backdrop").addEventListener("click", closeName);
+    $("coll-save").addEventListener("click", saveColl);
+    $("coll-name").addEventListener("keydown", onEnter(saveColl));
+    $("coll-cancel").addEventListener("click", closeColl);
+    $("coll-close").addEventListener("click", closeColl);
+    $("coll-backdrop").addEventListener("click", closeColl);
+    $("coll-delete").addEventListener("click", askDeleteColl);
+    $("coll-confirm-delete").addEventListener("click", deleteColl);
+    $("coll-confirm-cancel").addEventListener("click", cancelDeleteColl);
 
     refreshGrid();
     loadStatus();
