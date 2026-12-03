@@ -172,12 +172,13 @@ async def stream_events(request: Request):
 @router.get("/status")
 def status(request: Request, conn: Conn):
     hostname = socket.gethostname()
+    s = db.get_settings(conn)
     return {
         "display_connected": events.display_connected(),
-        "photo_count": len(db.list_pool(conn)),
-        "current_photo_id": db.get_current_photo_id(conn),
-        "channel": db.get_settings(conn)["channel"],
-        "screen_id": db.get_settings(conn)["screen_id"],
+        "photo_count": db.pool_count(conn),
+        "current_photo_id": s["current_photo_id"],
+        "channel": s["channel"],
+        "screen_id": s["screen_id"],
         "hostname": hostname,
         "ip": lan_ip(),
         "disk_free_bytes": shutil.disk_usage(request.app.state.photos_dir).free,
