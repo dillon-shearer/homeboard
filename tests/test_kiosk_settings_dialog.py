@@ -168,6 +168,25 @@ def test_kiosk_settings_failed_put_and_idle_close(chrome, server, helper):
     chrome.wait(OPEN)
     chrome.eval("document.getElementById('cp-settings').click()")
     chrome.wait(f"{SHOWN} && document.getElementById('cp-kiosk-interval_s').textContent !== ''")
+    chrome.wait(f"{COLL_ROWS}.length === 1 && window.__inflight === 0")
+    for field in ("transition", "date_show", "cover_show", "fit][value=cover"):
+        chrome.eval(f"{KIOSK}.querySelector('input[data-field={field}]').click()")
+        chrome.wait("window.__inflight === 0")
+    saved = [p["body"] for p in _puts(chrome)]
+    chrome.eval(
+        "(() => { const real = window.fetch; window.fetch = function (url, opts) {"
+        " if (opts && opts.method === 'PATCH')"
+        " return Promise.resolve(new Response('', {status: 500}));"
+        " return real.apply(this, arguments); }; })()"
+    )
+    chrome.eval(f"{KIOSK}.querySelector('input[data-coll]').click()")
+    chrome.wait(
+        "!document.getElementById('cp-kiosk-error').hidden && window.__inflight === 0"
+        f" && {KIOSK}.querySelector('input[data-coll]').checked"
+    )
+    chrome.eval("document.getElementById('cp-kiosk-error').hidden = true")
+    size = "document.documentElement.style.getPropertyValue('--caption-size')"
+    size_before = chrome.eval(size)
     chrome.eval(
         "(() => { const real = window.fetch; window.fetch = function (url, opts) {"
         " if (opts && opts.method === 'PUT') return Promise.resolve(new Response('', {status: 500}));"
@@ -176,6 +195,8 @@ def test_kiosk_settings_failed_put_and_idle_close(chrome, server, helper):
     chrome.eval(f"{KIOSK}.querySelector('input[data-field=captions]').click()")
     chrome.wait("!document.getElementById('cp-kiosk-error').hidden")
     chrome.wait("window.__inflight === 0")
+    chrome.eval(f"{KIOSK}.querySelector('[data-field=caption_size][data-step=\"1\"]').click()")
+    chrome.wait(f"window.__inflight === 0 && {size} === '{size_before}'")
     error = chrome.eval("document.getElementById('cp-kiosk-error').textContent")
     captions = chrome.eval(f"{KIOSK}.querySelector('input[data-field=captions]').checked")
     server_captions = api.get(f"{server}/api/settings").json()["captions"]
@@ -184,6 +205,12 @@ def test_kiosk_settings_failed_put_and_idle_close(chrome, server, helper):
     chrome.run("__test.tick(15000)")
     chrome.wait("document.getElementById('control-panel').hidden")
 
+    assert [list(body) for body in saved] == [
+        ["transition"],
+        ["date_show"],
+        ["cover_show"],
+        ["fit"],
+    ]
     assert error == "Could not save that setting. Try again."
     assert captions is server_captions
     assert chrome.eval(f"{KIOSK}.hidden") is True
