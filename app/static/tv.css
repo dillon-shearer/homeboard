@@ -1109,7 +1109,9 @@ body.tv {
 
 .sp-btn:active,
 .sp-pl:active,
-.sp-btn.on {
+.sp-btn.on,
+.sp-btn.down,
+.sp-pl.down {
   border-color: var(--w95-dark) var(--w95-light) var(--w95-light) var(--w95-dark);
   box-shadow: inset 1px 1px 0 var(--w95-shadow);
 }
@@ -1327,6 +1329,11 @@ body.tv {
   border: 1px solid var(--w95-dark);
 }
 
+.sp-full:has(> .sp-msg) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.sp-full .sp-msg,
 .sp-wide .sp-msg,
 .sp-tall .sp-msg,
 .sp-tile .sp-msg {

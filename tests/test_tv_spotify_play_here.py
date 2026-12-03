@@ -18,7 +18,7 @@ def test_no_device_shows_play_here_and_taps_play(chrome, server, fake):  # noqa:
     _sp_until(lambda: fake.sent("POST", "/api/spotify/play-here"), "the play here call")
     assert not fake.sent("POST", "/api/spotify/play")
     assert not fake.sent("POST", "/api/spotify/pause")
-    assert _sp_card(chrome, "Music 2x2", lambda o: True)["msg"] is None
+    assert _sp_card(chrome, "Music 2x2", lambda o: o["msg"] is None)["msg"] is None
 
     fake.now = _with_device()
     events.publish("spotify_changed")

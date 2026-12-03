@@ -505,3 +505,75 @@ console.log(JSON.stringify([seen, held, n.progress_ms, calls.map(function (c) { 
         '{"mode":"off"}',
         '{"ms":100000}',
     ]
+
+
+@needs_node
+def test_transport_shows_taps_at_once_goes_back_on_failure_and_holds_a_lagging_reply():
+    out = _node("""
+const old = { linked: true, track: "Old", artist: "A", album: "X", cover: "c0", duration_ms: 100000,
+  progress_ms: 5000, playing: true, volume: 40 };
+let n = old;
+let list = { songs: [{ uri: "u1", title: "New", artist: "B", cover: "c1", duration_ms: 90000 },
+  { uri: "u2", title: "Two", artist: "C" }] };
+let renders = 0;
+const t = P.transport({
+  now: function () { return n; },
+  since: function () { return 0; },
+  set: function (v) { n = v; },
+  render: function () { renders++; },
+  list: function () { return list; },
+  setList: function (v) { list = v; },
+});
+function held() {
+  let answer;
+  const p = new Promise(function (r) { answer = r; });
+  return { request: function () { return p; }, answer: answer };
+}
+const out = {};
+let r = held();
+const done = t.next(r.request);
+out.instant = [n.track, n.artist, n.cover, n.duration_ms, n.progress_ms, n.playing, n.volume,
+  list.songs.map(function (s) { return s.title; })];
+r.answer(false);
+await done;
+out.failed = [n.track, n.artist, n.progress_ms, list.songs.length];
+r = held();
+const ok = t.next(r.request);
+r.answer(true);
+await ok;
+out.lagging = t.hold(Object.assign({}, old, { volume: 30 }));
+out.lagging = [out.lagging.track, out.lagging.volume];
+out.queue = t.holdQueue({ songs: [{ uri: "u1" }, { uri: "u2" }] }).songs.map(function (s) { return s.uri; });
+out.fresh = t.hold(Object.assign({}, old, { track: "Real" })).track;
+out.after = t.hold(old).track;
+r = held();
+const back = t.start("previous", r.request);
+out.pending = [t.pressed(), t.starting()];
+r.answer(false);
+await back;
+out.cleared = [t.pressed(), t.starting()];
+r = held();
+const here = t.start("here", r.request);
+r.answer(true);
+await here;
+out.answered = [t.pressed(), t.starting()];
+t.hold(old);
+out.polled = [t.pressed(), t.starting()];
+list = { songs: [] };
+r = held();
+const blind = t.next(r.request);
+out.blind = [n.track, t.pressed(), t.starting()];
+r.answer(true);
+await blind;
+console.log(JSON.stringify(out));
+""")
+    assert out["instant"] == ["New", "B", "c1", 90000, 0, True, 40, ["Two"]]
+    assert out["failed"] == ["Old", "A", 5000, 2]
+    assert out["lagging"] == ["New", 30]
+    assert out["queue"] == ["u2"]
+    assert out["fresh"] == "Real" and out["after"] == "Old"
+    assert out["pending"] == ["previous", "Starting..."]
+    assert out["cleared"] == [None, None]
+    assert out["answered"] == ["here", "Starting..."]
+    assert out["polled"] == [None, None]
+    assert out["blind"] == ["New", "next", "Starting..."]
