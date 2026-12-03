@@ -104,3 +104,12 @@ def test_sign_in_without_queue_scope_needs_signin(linked, fake):
     r = linked.get("/api/spotify/queue")
     assert r.json() == {"linked": True, "needs_signin": True, "songs": []}
     assert fake.count("GET", "/me/player/queue") == 0
+
+
+def test_sign_in_with_queue_scope_reads_the_queue(linked, fake):
+    token = fake.routes[("POST", spotify.TOKEN_URL)][1]
+    fake.routes[("POST", spotify.TOKEN_URL)] = (200, {**token, "scope": spotify.SCOPES})
+    fake.routes[("GET", "/me/player/queue")] = (200, QUEUE)
+    r = linked.get("/api/spotify/queue")
+    assert len(r.json()["songs"]) == 3
+    assert "needs_signin" not in r.json()
