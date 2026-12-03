@@ -597,6 +597,7 @@
     var busy = 0;
     var version = 0;
     var removed = null;
+    var lost = null;
     var chain = Promise.resolve();
 
     function clearRemoved() {
@@ -612,18 +613,22 @@
       chain = chain.then(function () {
         return send("POST", url, body).then(function (out) {
           busy--;
+          if (version === mine) lost = null;
           if (version === mine && songsOf(out)) o.set(out);
           return true;
         }, function (err) {
           busy--;
           var stale = err && err.status === 409;
           var last = version === mine;
+          var first = lost;
+          if (!last && !first) lost = before;
           if (last) {
+            lost = null;
             version++;
-            o.set(before);
+            o.set(first || before);
           }
           o.note(stale ? QUEUE_CHANGED_TEXT : failText);
-          if (stale || !last) o.refetch();
+          if (stale || !last || first) o.refetch();
           return false;
         });
       });
