@@ -274,12 +274,92 @@ def drive_menu(chrome: str, base: str, out: Path, profile: Path) -> None:
         print(f"deleted photo {del_id}")
 
 
+_touch_clock = [0.0]
+
+
 def touch(cdp: Cdp, kind: str, points: list) -> None:
-    cdp.call("Input.dispatchTouchEvent", type=kind, touchPoints=points)
+    _touch_clock[0] = max(_touch_clock[0] + 0.02, time.time())
+    cdp.call(
+        "Input.dispatchTouchEvent", type=kind, touchPoints=points, timestamp=_touch_clock[0]
+    )
 
 
-def shoot_panel(chrome: str, base: str, out: Path, profile: Path) -> None:
+SCREEN_NAMES = ["Kitchen", "Calendar", "Lists", "Music", "Weather", "Hall", "Living room wall"]
+
+PANEL_OPEN = (
+    "!document.getElementById('control-panel').hidden && "
+    "document.getElementById('control-panel').style.transform === 'translateY(0px)' && "
+    "!document.getElementById('control-panel').classList.contains('slide') && "
+    "document.getElementById('cp-speaker-state').textContent === 'Connected'"
+)
+
+PANEL_CHECK = """(() => {
+  const p = document.getElementById('control-panel');
+  const body = p.querySelector('.cp-body');
+  const bad = [];
+  if (p.scrollHeight > p.clientHeight || body.scrollWidth > body.clientWidth ||
+      body.scrollHeight > body.clientHeight) bad.push('the panel overflows');
+  const inside = (r, o) => r.left >= o.left - 1 && r.right <= o.right + 1 &&
+    r.top >= o.top - 1 && r.bottom <= o.bottom + 1;
+  const meet = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 &&
+    a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  const box = body.getBoundingClientRect();
+  const groups = [...body.querySelectorAll('.w95-group')].filter(g => g.getClientRects().length);
+  const name = g => g.querySelector('.w95-legend').textContent;
+  const rects = groups.map(g => g.getBoundingClientRect());
+  groups.forEach((g, i) => {
+    if (!inside(rects[i], box)) bad.push(name(g) + ' leaves the panel');
+    groups.forEach((h, j) => {
+      if (j > i && meet(rects[i], rects[j])) bad.push(name(g) + ' overlaps ' + name(h));
+    });
+    g.querySelectorAll('button, input, ul, .cp-row, .cp-now-line, .cp-now-info, .cp-photo-note')
+      .forEach(el => {
+        if (!el.getClientRects().length || el.parentElement.closest('.cp-strip')) return;
+        const r = el.getBoundingClientRect();
+        if (!inside(r, rects[i])) bad.push((el.id || el.className) + ' leaves ' + name(g));
+        if ((el.tagName === 'BUTTON' || el.tagName === 'INPUT') && r.height < 47.5)
+          bad.push((el.id || el.className) + ' is under 48px tall');
+      });
+  });
+  const tops = new Set([...document.querySelectorAll('#cp-screens > li')].map(li => li.offsetTop));
+  if (tops.size !== 1) bad.push('Screens is ' + tops.size + ' rows');
+  return bad;
+})()"""
+
+
+def open_panel(cdp: Cdp, ready: str, what: str) -> None:
+    touch(cdp, "touchStart", [{"x": 500, "y": 80}])
+    for y in range(120, 440, 40):
+        touch(cdp, "touchMove", [{"x": 500, "y": y}])
+        time.sleep(0.02)
+    touch(cdp, "touchEnd", [])
+    cdp.wait(f"{PANEL_OPEN} && {ready}", what)
+    time.sleep(0.6)
+
+
+def close_panel(cdp: Cdp) -> None:
+    cdp.eval("document.getElementById('cp-close').click()")
+    cdp.wait("document.getElementById('control-panel').hidden", "the Control Panel to close")
+
+
+def check_panel(cdp: Cdp, out: Path, state: str) -> None:
+    shot = cdp.call("Page.captureScreenshot", format="png")
+    out.write_bytes(base64.b64decode(shot["data"]))
+    with Image.open(out) as img:
+        if img.size != (1024, 600):
+            sys.exit(f"{out} is {img.size}, expected 1024x600")
+    print(f"wrote {out}")
+    bad = cdp.eval(PANEL_CHECK)
+    if bad:
+        sys.exit(f"Control Panel ({state}) at 1024x600: " + "; ".join(bad))
+
+
+def shoot_panel(chrome: str, base: str, out: Path, profile: Path, now: dict) -> None:
     width, height = 1024, 600
+    screens = httpx.get(f"{base}/api/screens", timeout=10).json()
+    for name in SCREEN_NAMES[: max(0, 8 - len(screens))]:
+        httpx.post(f"{base}/api/screens", json={"name": name}, timeout=10).raise_for_status()
+    screen_id = httpx.get(f"{base}/api/screens", timeout=10).json()[0]["id"]
     with open_page(chrome, profile, width, height) as cdp:
         cdp.call("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=1)
         cdp.call("Page.navigate", url=f"{base}/")
@@ -287,33 +367,15 @@ def shoot_panel(chrome: str, base: str, out: Path, profile: Path) -> None:
             "!!document.querySelector('.layer.front') && document.getElementById('splash').hidden",
             "the first photo",
         )
-        touch(cdp, "touchStart", [{"x": 500, "y": 80}])
-        for y in range(120, 440, 40):
-            touch(cdp, "touchMove", [{"x": 500, "y": y}])
-            time.sleep(0.02)
-        touch(cdp, "touchEnd", [])
-        cdp.wait(
-            "!document.getElementById('control-panel').hidden && "
-            "document.getElementById('control-panel').style.transform === 'translateY(0px)' && "
-            "document.querySelectorAll('#cp-screens .cp-icon').length > 1 && "
-            "document.getElementById('cp-speaker-state').textContent === 'Connected' && "
-            "!document.getElementById('cp-now').hidden",
+        open_panel(
+            cdp,
+            "document.querySelectorAll('#cp-screens .cp-icon').length === 9 && "
+            "!document.getElementById('cp-now').hidden && "
+            "!document.getElementById('cp-now-here').hidden && "
+            "!document.getElementById('cp-photos').hidden",
             "the open Control Panel",
         )
-        time.sleep(0.4)
-        over = cdp.eval(
-            "(p => p.scrollHeight > p.clientHeight || "
-            "p.querySelector('.cp-body').scrollWidth > p.querySelector('.cp-body').clientWidth)"
-            "(document.getElementById('control-panel'))"
-        )
-        if over:
-            sys.exit(f"Control Panel overflows at {width}x{height}")
-        shot = cdp.call("Page.captureScreenshot", format="png")
-        out.write_bytes(base64.b64decode(shot["data"]))
-        with Image.open(out) as img:
-            if img.size != (width, height):
-                sys.exit(f"{out} is {img.size}, expected {width}x{height}")
-        print(f"wrote {out}")
+        check_panel(cdp, out, "Photos with music and 8 screens")
         cdp.eval("document.getElementById('cp-settings').click()")
         cdp.wait(
             "!document.getElementById('cp-kiosk').hidden && "
@@ -336,6 +398,46 @@ def shoot_panel(chrome: str, base: str, out: Path, profile: Path) -> None:
             shot = cdp.call("Page.captureScreenshot", format="png")
             dialog.write_bytes(base64.b64decode(shot["data"]))
             print(f"wrote {dialog}")
+        cdp.eval("document.getElementById('cp-kiosk-done').click()")
+        close_panel(cdp)
+
+        now["value"] = {"linked": True, "playing": False}
+        r = httpx.put(
+            f"{base}/api/settings", json={"channel": "screen", "screen_id": screen_id}, timeout=10
+        )
+        r.raise_for_status()
+        cdp.wait(
+            "document.getElementById('channel').style.transform === 'translateX(0px)' && "
+            "document.getElementById('channel').contentDocument && "
+            "document.getElementById('channel').contentDocument.readyState === 'complete' && "
+            "document.elementFromPoint(500, 80) === document.getElementById('channel')",
+            "the TV screen",
+        )
+        time.sleep(0.5)
+        open_panel(
+            cdp,
+            "document.getElementById('cp-now').hidden && "
+            "document.getElementById('cp-photos').hidden && "
+            "!!document.querySelector('#cp-screens .cp-icon.on')",
+            "the Control Panel on a TV screen",
+        )
+        check_panel(cdp, out.with_name(f"{out.stem}-screen.png"), "TV screen with no music")
+        close_panel(cdp)
+
+        now["value"] = {"linked": False}
+        httpx.put(f"{base}/api/settings", json={"channel": "photos"}, timeout=10).raise_for_status()
+        cdp.wait(
+            "document.getElementById('channel').style.transform === 'translateX(100vw)'",
+            "the Photos channel",
+        )
+        time.sleep(0.5)
+        open_panel(
+            cdp,
+            "document.getElementById('cp-now').hidden && "
+            "!document.getElementById('cp-photos').hidden",
+            "the Control Panel with Spotify not linked",
+        )
+        check_panel(cdp, out.with_name(f"{out.stem}-unlinked.png"), "Spotify not linked")
 
 
 def panel_main(out_dir: Path) -> None:
@@ -352,14 +454,20 @@ def panel_main(out_dir: Path) -> None:
     def offline(url):
         raise OSError(f"offline in shots: {url}")
 
-    def now_playing(data_dir, fresh=False):
-        return {
+    now = {
+        "value": {
             "linked": True,
             "playing": True,
             "track": "Bohemian Rhapsody - Remastered 2011 Edition With A Very Long Title",
             "artist": "Queen",
             "volume": 45,
+            "device": "Kitchen phone",
+            "on_board": False,
         }
+    }
+
+    def now_playing(data_dir, fresh=False):
+        return now["value"]
 
     routes_sound.helper = helper
     spotify.now_playing = now_playing
@@ -381,7 +489,7 @@ def panel_main(out_dir: Path) -> None:
                 sys.exit("uvicorn did not start")
             time.sleep(0.1)
         seed(base)
-        shoot_panel(chrome, base, out_dir / "control-panel-1024.png", tmp / "chrome-panel")
+        shoot_panel(chrome, base, out_dir / "control-panel-1024.png", tmp / "chrome-panel", now)
     finally:
         server.should_exit = True
         thread.join(timeout=10)
