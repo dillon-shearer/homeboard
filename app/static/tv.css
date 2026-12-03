@@ -164,7 +164,7 @@ body.tv {
   flex: none;
   margin-top: 0.6vh;
   color: #404040;
-  font-size: 2.8vh;
+  font-size: 3vh;
 }
 
 .tv-card.empty {
@@ -275,7 +275,7 @@ body.tv {
 .tv-up li small {
   display: block;
   color: #404040;
-  font-size: 2.6vh;
+  font-size: 3vh;
 }
 
 .tv-up li.none {
@@ -413,10 +413,6 @@ body.tv {
   padding-top: 3.6vh;
 }
 
-.tv-up h3 {
-  font-size: 3.8vh;
-}
-
 .tv-cal-day {
   flex: 1;
   min-height: 0;
@@ -443,7 +439,7 @@ body.tv {
 .tv-cal-day li small {
   display: block;
   color: #404040;
-  font-size: 2.6vh;
+  font-size: 3vh;
 }
 
 .tv-cal-day li.none,
@@ -557,29 +553,18 @@ body.tv {
   padding-top: 2.6vh;
 }
 
-.tv-lists .tv-card {
-  padding-top: 3.6vh;
-}
-
 .tv-lists.condensed {
   gap: 3.4vh 1vh;
-  padding-top: 2.6vh;
 }
 
 .tv-lists.condensed .tv-card {
   padding: 3.4vh 1vh 1vh;
 }
 
-.tv-lists.condensed .tv-card h2 {
-  top: -2.5vh;
-  font-size: 3.8vh;
-  line-height: 5vh;
-}
-
 .tv-lists.condensed li {
   gap: 0.8vh;
   padding: 0.4vh 0;
-  font-size: 2.8vh;
+  font-size: 3vh;
 }
 
 .tv-lists.condensed li.pin {
@@ -664,12 +649,12 @@ body.tv {
 .wx-hint {
   margin: 0;
   color: #404040;
-  font-size: 2.8vh;
+  font-size: 3vh;
 }
 
 .wx-asof {
   color: #404040;
-  font-size: 2.6vh;
+  font-size: 3vh;
 }
 
 .wx-days {
@@ -768,10 +753,6 @@ body.tv {
 .tv-card[data-size="2x2"] .wx-hilo,
 .tv-card[data-size="2x2"] .wx-rain {
   font-size: 4.4vh;
-}
-
-.tv-card[data-size="2x2"] .wx-asof {
-  font-size: 3vh;
 }
 
 .tv-card[data-size="2x2"] .wx-day {
@@ -1020,12 +1001,6 @@ body.tv {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.sp-full .sp-device,
-.sp-album,
-.sp-from {
-  font-size: 3vh;
 }
 
 .sp-tile .sp-device {

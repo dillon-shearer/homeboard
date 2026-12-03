@@ -40,7 +40,7 @@
   const INTERVAL_PRESETS = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600];
   const TIMEOUT_PRESETS = [0, 2, 5, 10, 30];
   const IDLE_PRESETS = [1, 2, 5, 10, 15, 30, 60, 120];
-  const SIZE_PRESETS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const SIZE_PRESETS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   const SIZE_FIELDS = ["clock_size", "date_size", "caption_size"];
   const KIOSK_RETRY_MS = 2000;
   const POSITIONS = [
@@ -82,6 +82,10 @@
     if ("cover_show" in s) out.cover_show = !!s.cover_show;
     if (typeof s.brightness === "number" && isFinite(s.brightness)) out.brightness = clampBrightness(s.brightness);
     return out;
+  }
+
+  function textSize(v) {
+    return Math.max(SIZE_PRESETS[0], v);
   }
 
   function clampBrightness(v) {
@@ -223,12 +227,7 @@
 
   function nowInfo(now) {
     if (!now || now.linked === false) return null;
-    if (now.stale) {
-      const why = now.reason === "rate limited" ? "Could not reach Spotify (too many requests)." : "Could not reach Spotify.";
-      return now.track ? why + " Showing the last known song." : why;
-    }
-    if (!now.device) return null;
-    return now.on_board ? "Playing on Home Board" : "Playing on " + now.device;
+    return P.staleText(now) || P.deviceText(now);
   }
 
   function nearestPreset(presets, value) {
@@ -314,15 +313,10 @@
   }
 
   function pollDelay(base, fails) {
-    if (!fails) return base;
-    return Math.min(MAX_POLL_MS, base * Math.pow(2, fails - 1));
+    return P.backoffMs(null, fails, base, MAX_POLL_MS, 0);
   }
 
-  function formatClock(d) {
-    const h = d.getHours() % 12 || 12;
-    const m = String(d.getMinutes()).padStart(2, "0");
-    return h + ":" + m + " " + (d.getHours() < 12 ? "am" : "pm");
-  }
+  const formatClock = P.formatClock;
 
   function focusPosition(photo) {
     const x = photo && typeof photo.focus_x === "number" ? photo.focus_x : 50;
@@ -411,6 +405,7 @@
   const speakerStateEl = document.getElementById("cp-speaker-state");
   const sliderEl = document.getElementById("cp-brightness");
   const sliderValueEl = document.getElementById("cp-brightness-value");
+  const brightErrorEl = document.getElementById("cp-brightness-error");
   const confirmEl = document.getElementById("cp-confirm");
   const confirmErrorEl = document.getElementById("cp-confirm-error");
   const rebootEl = document.getElementById("cp-restart-yes");
@@ -554,10 +549,14 @@
     return state.settings.transition ? 1000 : 0;
   }
 
+  function behindScreen() {
+    return state.settings.channel !== "photos" && state.currentId !== null;
+  }
+
   function schedule(delay) {
     clearTimeout(state.timer);
     state.timer = null;
-    if (panelOpen) return;
+    if (panelOpen || behindScreen()) return;
     if (pausedUntil && delay === undefined) return;
     if (delay === undefined) {
       const interval = state.settings.interval_s * 1000;
@@ -597,16 +596,22 @@
       body: JSON.stringify({ brightness: v }),
     }).then(function (r) {
       if (!r.ok) throw new Error(r.status);
+      if (brightErrorEl) brightErrorEl.hidden = true;
     }).catch(function () {
+      if (brightErrorEl) {
+        showPhotoNote("");
+        brightErrorEl.textContent = "Could not save the brightness. Try again.";
+        brightErrorEl.hidden = false;
+      }
       loadSettings();
     });
   }
 
   function placeOverlay(settings) {
     const rootStyle = document.documentElement.style;
-    rootStyle.setProperty("--clock-size", settings.clock_size + "vh");
-    rootStyle.setProperty("--caption-size", settings.caption_size + "vh");
-    rootStyle.setProperty("--date-size", settings.date_size + "vh");
+    rootStyle.setProperty("--clock-size", textSize(settings.clock_size) + "vh");
+    rootStyle.setProperty("--caption-size", textSize(settings.caption_size) + "vh");
+    rootStyle.setProperty("--date-size", textSize(settings.date_size) + "vh");
     rootStyle.setProperty("--cover-size", String(settings.cover_size));
     dateEl.hidden = !settings.date_show;
     showCover();
@@ -670,7 +675,7 @@
     captionEl.style.fontSize = "";
     captionEl.style.maxWidth = "";
     if (!captionText || !vw || !vh || !captionEl.parentNode) return;
-    const set = state.settings.caption_size * vh / 100;
+    const set = textSize(state.settings.caption_size) * vh / 100;
     const floor = Math.min(set, Math.max(set * 0.6, vh * 0.03));
     captionEl.style.maxWidth = captionRoom(vw, vw * 0.03) + "px";
     for (let size = set; ; size = Math.max(floor, size - set * 0.1)) {
@@ -837,7 +842,10 @@
     }
     state.settings = applySettings(state.settings, body);
     applyChannel();
-    if (body.channel === "photos") pollCover();
+    if (body.channel === "photos") {
+      pollCover();
+      if (!state.loading) schedule();
+    }
     fetch("/api/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -883,6 +891,7 @@
     if (e.target && e.target.addEventListener) {
       e.target.addEventListener("touchmove", onTouchMove, { passive: true });
       e.target.addEventListener("touchend", onTouchEnd, { passive: true, once: true });
+      e.target.addEventListener("touchcancel", onTouchCancel, { passive: true, once: true });
     }
   }
 
@@ -922,9 +931,20 @@
   }
 
   function onTouchEnd(e) {
+    endTouch(e, touchPoint(e));
+  }
+
+  function onTouchCancel(e) {
+    endTouch(e, touchStart ? { x: touchStart.x, y: touchStart.y, t: Date.now() } : null);
+  }
+
+  function endTouch(e, p) {
     markActivity();
-    if (e.target && e.target.removeEventListener) e.target.removeEventListener("touchmove", onTouchMove);
-    const p = touchPoint(e);
+    if (e.target && e.target.removeEventListener) {
+      e.target.removeEventListener("touchmove", onTouchMove);
+      e.target.removeEventListener("touchend", onTouchEnd);
+      e.target.removeEventListener("touchcancel", onTouchCancel);
+    }
     const start = touchStart;
     if (!start || !p) return;
     touchStart = null;
@@ -965,7 +985,7 @@
   }
 
   function panelGrab(e) {
-    if (!panelEl || e.target === sliderEl || !confirmEl.hidden) return false;
+    if (!panelEl || !confirmEl.hidden) return false;
     if (inPanelScroller(e.target)) return false;
     return panelOpen || !inScroller(e.target, function (el) {
       return el.ownerDocument.defaultView.getComputedStyle(el);
@@ -1043,6 +1063,7 @@
     showSlider(state.settings.brightness);
     renderNow(nowData);
     showPhotoNote("");
+    brightErrorEl.hidden = true;
     renderPhotoCtl();
     movePanel(-viewHeight());
     panelEl.hidden = false;
@@ -1197,7 +1218,9 @@
     renderSpeaker(on ? "Disconnecting..." : "Connecting...", !on);
     postJson(on ? "/api/sound/disconnect" : "/api/sound/connect").then(loadSpeaker, function (err) {
       if (err.status === 503) speakerError(err);
-      else return loadSpeaker();
+      else return loadSpeaker().then(function () {
+        speakerStateEl.textContent = on ? "Could not disconnect the speaker. Try again." : "Could not connect the speaker. Try again.";
+      });
     }).then(function () {
       speakerBusy = false;
       speakerEl.disabled = false;
@@ -1300,6 +1323,7 @@
   function showPhotoNote(text) {
     photoNoteEl.textContent = text;
     photoNoteEl.hidden = !text;
+    if (text) brightErrorEl.hidden = true;
   }
 
   function photoAt(pos) {
@@ -1393,7 +1417,7 @@
   }
 
   function kioskLabel(field, v) {
-    if (SIZE_FIELDS.indexOf(field) !== -1) return String(v);
+    if (SIZE_FIELDS.indexOf(field) !== -1) return String(textSize(v));
     if (field === "interval_s") return v + " s";
     if (field === "channel_timeout_min" && v === 0) return "Never";
     return v + " min";
@@ -1629,6 +1653,7 @@
     doc.addEventListener("touchstart", onTouchStart, { passive: true });
     doc.addEventListener("touchmove", onTouchMove, { passive: true });
     doc.addEventListener("touchend", onTouchEnd, { passive: true });
+    doc.addEventListener("touchcancel", onTouchCancel, { passive: true });
   }
 
   function checkIdle() {
@@ -1645,7 +1670,10 @@
     const prev = state.settings;
     state.settings = applySettings(prev, data);
     applyDom();
-    if (prev.channel !== "photos" && state.settings.channel === "photos") pollCover();
+    if (prev.channel !== "photos" && state.settings.channel === "photos") {
+      pollCover();
+      if (!state.loading) schedule();
+    }
     if (prev.shuffle !== state.settings.shuffle && state.order.length) {
       const o = state.currentId === null
         ? resumeOrder(ids(), state.resumeId, state.settings.shuffle)
@@ -1670,12 +1698,22 @@
     });
   }
 
+  function screensKey(list) {
+    return JSON.stringify(list.map(function (s) { return s && [s.id, s.name]; }));
+  }
+
   function loadScreens() {
     return fetchJson("/api/screens").then(function (list) {
+      const next = Array.isArray(list) ? list : [];
+      const changed = screensKey(next) !== screensKey(state.screens);
       state.stops = buildStops(list);
-      state.screens = Array.isArray(list) ? list : [];
+      state.screens = next;
       showCover();
-      if (panelOpen) renderScreens();
+      if (panelOpen && changed) {
+        const x = screensEl.scrollLeft;
+        renderScreens();
+        screensEl.scrollLeft = x;
+      }
     }, function () {});
   }
 
@@ -1904,6 +1942,7 @@
   function tick() {
     clearTimeout(state.timer);
     state.timer = null;
+    if (behindScreen()) return;
     if (state.needSettings) loadSettings();
     if (state.needEmpty && !state.photos.length) showEmpty();
     const wait = state.needPhotos ? loadPhotos() : Promise.resolve();
@@ -1962,6 +2001,7 @@
     document.addEventListener("touchstart", onTouchStart, { passive: true });
     document.addEventListener("touchmove", onTouchMove, { passive: true });
     document.addEventListener("touchend", onTouchEnd, { passive: true });
+    document.addEventListener("touchcancel", onTouchCancel, { passive: true });
     channelEl.onload = hookFrame;
     if (panelEl) hookPanel();
     coverEl.addEventListener("touchstart", onCoverStart, { passive: true });

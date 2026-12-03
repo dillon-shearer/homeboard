@@ -165,7 +165,16 @@ def test_control_panel_screens_speaker_and_brightness(chrome, server, helper, mo
         forced.append(layout_problems(chrome, "#control-panel"))
         chrome.eval("document.getElementById('forced').remove()")
     chrome.eval("document.getElementById('cp-photo-note').hidden = true")
+    chrome.eval(
+        "(n => { n.textContent = 'Could not save the brightness. Try again.';"
+        " n.hidden = false; })(document.getElementById('cp-brightness-error'))"
+    )
+    chrome.eval(
+        "document.getElementById('cp-speaker-state').textContent ="
+        " 'Could not disconnect the speaker. Try again.'"
+    )
     unforced = layout_problems(chrome, "#control-panel")
+    chrome.eval("document.getElementById('cp-brightness-error').hidden = true")
     shade = chrome.eval(
         "(() => { const s = document.getElementById('cp-shade'), r = s.getBoundingClientRect(),"
         " p = document.getElementById('control-panel').getBoundingClientRect();"
@@ -211,6 +220,24 @@ def test_control_panel_screens_speaker_and_brightness(chrome, server, helper, mo
     chrome.eval("document.getElementById('cp-brightness').dispatchEvent(new Event('change'))")
     chrome.wait("window.__inflight === 0 && window.__sent.length > 0")
     brightness = api.get(f"{server}/api/settings").json()["brightness"]
+    chrome.eval(
+        "(f => { window.fetch = (u, o) => String(u) === '/api/sound/connect' ||"
+        " (o && o.method === 'PUT' && String(o.body).indexOf('brightness') !== -1)"
+        " ? Promise.resolve(new Response('{}', {status: 500})) : f(u, o); })(window.fetch)"
+    )
+    chrome.eval(
+        "(s => { s.value = '70'; s.dispatchEvent(new Event('input'));"
+        " s.dispatchEvent(new Event('change')); })(document.getElementById('cp-brightness'))"
+    )
+    bright_error = chrome.wait(
+        "(n => !n.hidden && n.textContent)(document.getElementById('cp-brightness-error'))"
+    )
+    chrome.wait("document.getElementById('cp-brightness').value === '40'")
+    chrome.eval("document.getElementById('cp-speaker').click()")
+    speaker_error = chrome.wait(
+        "(t => t.indexOf('Could not') === 0 && t)"
+        "(document.getElementById('cp-speaker-state').textContent)"
+    )
 
     box = chrome.eval(
         "(() => { const b = [...document.querySelectorAll('#cp-screens .cp-icon')]"
@@ -244,6 +271,8 @@ def test_control_panel_screens_speaker_and_brightness(chrome, server, helper, mo
     assert float(dim_live) == pytest.approx(0.6)
     assert readout == "40%"
     assert brightness == 40
+    assert bright_error == "Could not save the brightness. Try again."
+    assert speaker_error == "Could not connect the speaker. Try again."
     assert {"method": "PUT", "url": "/api/settings", "body": {"brightness": 40}} in sent
     assert sent[-1] == {
         "method": "PUT",
