@@ -40,6 +40,8 @@
   const INTERVAL_PRESETS = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600];
   const TIMEOUT_PRESETS = [0, 2, 5, 10, 30];
   const IDLE_PRESETS = [1, 2, 5, 10, 15, 30, 60, 120];
+  const SIZE_PRESETS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const SIZE_FIELDS = ["clock_size", "date_size", "caption_size"];
   const KIOSK_RETRY_MS = 2000;
   const POSITIONS = [
     "top-left", "top-center", "top-right",
@@ -435,7 +437,12 @@
     interval_s: INTERVAL_PRESETS,
     channel_timeout_min: TIMEOUT_PRESETS,
     speaker_idle_minutes: IDLE_PRESETS,
+    clock_size: SIZE_PRESETS,
+    date_size: SIZE_PRESETS,
+    caption_size: SIZE_PRESETS,
   };
+  const collsEl = document.getElementById("cp-kiosk-colls");
+  const nightNoteEl = document.getElementById("cp-kiosk-night-note");
 
   const state = {
     photos: [],
@@ -494,6 +501,8 @@
   let kioskSeq = 0;
   let kioskPending = 0;
   let kioskRetry = null;
+  let collSeq = 0;
+  let collPending = 0;
   let pausedUntil = 0;
   let hideBusy = false;
 
@@ -949,8 +958,14 @@
     slideChannel(px, function () { setChannel(stop); });
   }
 
+  function inKioskScroller(el) {
+    const pane = el && el.closest ? el.closest(".cp-kiosk-pane") : null;
+    return !!pane && pane.scrollHeight > pane.clientHeight;
+  }
+
   function panelGrab(e) {
     if (!panelEl || e.target === sliderEl || !confirmEl.hidden) return false;
+    if (!kioskEl.hidden && inKioskScroller(e.target)) return false;
     return panelOpen || !inScroller(e.target, function (el) {
       return el.ownerDocument.defaultView.getComputedStyle(el);
     });
@@ -1349,6 +1364,7 @@
   }
 
   function kioskLabel(field, v) {
+    if (SIZE_FIELDS.indexOf(field) !== -1) return String(v);
     if (field === "interval_s") return v + " s";
     if (field === "channel_timeout_min" && v === 0) return "Never";
     return v + " min";
@@ -1360,18 +1376,103 @@
       document.getElementById("cp-kiosk-" + field).textContent =
         typeof data[field] === "number" ? kioskLabel(field, data[field]) : "";
     });
-    kioskEl.querySelectorAll("input").forEach(function (input) {
+    kioskEl.querySelectorAll("input[data-field]").forEach(function (input) {
       const v = data[input.dataset.field];
       input.checked = input.type === "radio" ? v === input.value : !!v;
+    });
+    nightNoteEl.textContent = nightNote(data);
+  }
+
+  function clockText(hhmm) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || "");
+    if (!m) return "";
+    const h = Number(m[1]);
+    return (h % 12 || 12) + ":" + m[2] + " " + (h < 12 ? "AM" : "PM");
+  }
+
+  function nightNote(data) {
+    const start = clockText(data.night_start);
+    const end = clockText(data.night_end);
+    if (!start || !end) return "";
+    return data.night_brightness + "% from " + start + ", " + data.day_brightness + "% from " + end +
+      ". Times and levels are changed on the phone.";
+  }
+
+  function collRow(c) {
+    const li = document.createElement("li");
+    const label = document.createElement("label");
+    label.className = "w95-check";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = !!c.active;
+    input.dataset.coll = String(c.id);
+    input.addEventListener("change", function () { collChange(c.id, input.checked); });
+    const name = document.createElement("span");
+    name.className = "cp-coll-name";
+    name.textContent = c.name;
+    const count = document.createElement("span");
+    count.className = "cp-coll-count";
+    count.textContent = "(" + c.count + ")";
+    label.append(input, name, count);
+    li.appendChild(label);
+    return li;
+  }
+
+  function renderColls(list) {
+    collsEl.replaceChildren.apply(collsEl, (Array.isArray(list) ? list : []).map(collRow));
+    root.ShowAll.apply(collsEl, {
+      ticked: function (li) { return li.querySelector("input").checked; },
+    });
+  }
+
+  function loadColls() {
+    const seq = collSeq;
+    return fetchJson("/api/collections").then(function (list) {
+      if (!collPending && seq === collSeq) renderColls(list);
+    });
+  }
+
+  function collChange(id, active) {
+    markActivity();
+    const seq = ++collSeq;
+    collPending += 1;
+    fetch("/api/collections/" + id, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active: active }),
+    }).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).then(function () {
+      collPending -= 1;
+      if (seq === collSeq) kioskErrorEl.hidden = true;
+    }, function () {
+      collPending -= 1;
+      kioskErrorEl.textContent = "Could not save that setting. Try again.";
+      kioskErrorEl.hidden = false;
+      loadColls().catch(function () {});
+    });
+  }
+
+  function showTab(name) {
+    kioskEl.querySelectorAll(".cp-tab").forEach(function (tab) {
+      const on = tab.dataset.tab === name;
+      tab.classList.toggle("on", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+      document.getElementById(tab.getAttribute("aria-controls")).hidden = !on;
     });
   }
 
   function loadKiosk(retry) {
     clearTimeout(kioskRetry);
     const seq = kioskPending ? -1 : kioskSeq;
-    return fetchJson("/api/settings").then(function (data) {
+    return Promise.all([
+      fetchJson("/api/settings").then(function (data) {
+        if (!kioskPending && seq === kioskSeq) renderKiosk(data);
+      }),
+      loadColls(),
+    ]).then(function () {
       if (retry) kioskErrorEl.hidden = true;
-      if (!kioskPending && seq === kioskSeq) renderKiosk(data);
     }, function () {
       if (kioskEl.hidden) return;
       kioskErrorEl.textContent = "Could not load the settings. Trying again.";
@@ -1384,6 +1485,7 @@
     markActivity();
     kioskErrorEl.hidden = true;
     if (kioskData) renderKiosk(kioskData);
+    showTab("photos");
     kioskEl.hidden = false;
     loadKiosk();
   }
@@ -1399,6 +1501,7 @@
     const body = {};
     body[field] = value;
     renderKiosk(Object.assign({}, kioskData, body));
+    if (SIZE_FIELDS.indexOf(field) !== -1) setSettings(body);
     const seq = ++kioskSeq;
     kioskPending += 1;
     fetch("/api/settings", {
@@ -1418,6 +1521,7 @@
       kioskErrorEl.textContent = "Could not save that setting. Try again.";
       kioskErrorEl.hidden = false;
       loadKiosk();
+      if (SIZE_FIELDS.indexOf(field) !== -1) loadSettings();
     });
   }
 
@@ -1441,8 +1545,14 @@
     kioskEl.querySelectorAll(".cp-rocker").forEach(function (b) {
       b.addEventListener("click", function () { kioskStep(b); });
     });
-    kioskEl.querySelectorAll("input").forEach(function (input) {
+    kioskEl.querySelectorAll("input[data-field]").forEach(function (input) {
       input.addEventListener("change", function () { kioskChange(input); });
+    });
+    kioskEl.querySelectorAll(".cp-tab").forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        markActivity();
+        showTab(tab.dataset.tab);
+      });
     });
   }
 
@@ -1793,6 +1903,7 @@
       "photos_changed": function () {
         markActivity();
         onPhotosChanged();
+        if (kioskEl && !kioskEl.hidden) loadColls().catch(function () {});
       },
       "settings_changed": function () {
         markActivity();
