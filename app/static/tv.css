@@ -1358,6 +1358,7 @@ body.tv {
   padding-bottom: 0.6vh;
 }
 
-.sp-undo-line .sp-btn {
+.sp-undo-line .sp-btn,
+.sp-undo-line .sp-starting {
   flex: none;
 }

@@ -595,6 +595,18 @@ const prev2 = t.start("previous", r.request);
 r.answer(false);
 await prev2;
 out.backFailed = [n.track, t.hold(Object.assign({}, old)).track, t.starting()];
+t.hold(Object.assign({}, old, { track: "Real" }));
+n = old;
+list = { songs: [{ uri: "u4", title: "One", artist: "E" }, { uri: "u5", title: "Five", artist: "F" }] };
+r = held();
+const one = t.next(r.request);
+r.answer(true);
+await one;
+r = held();
+const five = t.next(r.request);
+r.answer(false);
+await five;
+out.secondFailed = [n.track, t.hold(Object.assign({}, old)).track];
 console.log(JSON.stringify(out));
 """)
     assert out["instant"] == ["New", "B", "c1", 90000, 0, True, 40, ["Two"]]
@@ -610,3 +622,4 @@ console.log(JSON.stringify(out));
     assert out["paused"] == ["Three", False, 7000]
     assert out["back"] == ["Old", None]
     assert out["backFailed"] == ["Three", "Three", None]
+    assert out["secondFailed"] == ["One", "One"]

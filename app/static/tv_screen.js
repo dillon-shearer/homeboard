@@ -936,6 +936,7 @@
     var msg = sp.note || sp.starting || staleText(now);
     if (sp.removed && !sp.note) {
       var line = box.appendChild(el("p", "sp-msg sp-undo-line"));
+      if (sp.starting) line.appendChild(el("span", "sp-starting", sp.starting));
       line.appendChild(el("span", "sp-name", sp.removed));
       line.appendChild(spotButton("undo", "Undo", null, "Undo"));
     } else if (msg) {

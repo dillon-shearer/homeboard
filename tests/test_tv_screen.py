@@ -1812,3 +1812,30 @@ def test_spotify_taps_show_on_the_card_before_the_reply(chrome, server, fake):
     assert here_down == ["here"] and here["msg"] == "Starting..."
     assert layouts == {"2x2": [], "2x1": [], "1x2": [], "1x1": []}
     assert chrome.eval("window.__errors") == []
+
+
+@needs_chrome
+def test_spotify_starting_shows_beside_undo(chrome, server, fake, monkeypatch):
+    def remove(data_dir, uri, index):
+        return {"linked": True, "now": None, "songs": [s for s in SP_QUEUE if s["uri"] != uri]}
+
+    monkeypatch.setattr(spotify, "remove", remove)
+    ids = _sp_setup(server, [(2, 2)])
+    chrome.size(1024, 600)
+    _show_screen(server, ids[(2, 2)])
+    chrome.send("Page.navigate", {"url": f"{server}/tv"})
+    _sp_card(chrome, "Music 2x2", lambda o: len(o["queue"]) == 3)
+    _sp_tap(chrome, '.sp-queue [data-index="0"] [data-sp="remove"]')
+    _sp_card(chrome, "Music 2x2", lambda o: (o["msg"] or "").startswith("Removed"))
+    chrome.wait("window.__inflight === 0")
+    fake.gate.clear()
+    _sp_tap(chrome, '[data-sp="previous"]')
+    line = _sp_card(chrome, "Music 2x2", lambda o: (o["msg"] or "").startswith("Starting..."))
+    down = _json(chrome, SP_DOWN)
+    undo = chrome.eval("!!document.querySelector('.sp-undo-line [data-sp=\"undo\"]')")
+    problems = layout_problems(chrome, "body")
+    fake.gate.set()
+    chrome.wait("window.__inflight === 0")
+    assert "Removed Paper Boats." in line["msg"] and undo and down == ["previous"]
+    assert problems == []
+    assert chrome.eval("window.__errors") == []

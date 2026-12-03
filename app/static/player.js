@@ -383,6 +383,7 @@
         progress_ms: 0,
         playing: true,
       });
+      var prior = held;
       var mine = { now: shown, uri: song.uri, at: Date.now(), until: Infinity,
         ignore: (held ? held.ignore : []).concat([track(before)]) };
       held = mine;
@@ -394,7 +395,7 @@
           mine.until = Date.now() + MODE_HOLD_MS;
           return true;
         }
-        held = null;
+        held = prior && Date.now() <= prior.until ? prior : null;
         o.set(Object.assign({}, before, { progress_ms: progressAt(before, Date.now() - mine.at) }));
         return false;
       });
