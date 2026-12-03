@@ -851,7 +851,7 @@ body.tv {
 
 .sp-tall {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   justify-items: center;
 }
 
@@ -868,7 +868,7 @@ body.tv {
   justify-content: center;
   overflow: hidden;
   background: var(--w95-shadow);
-  border: 1px solid;
+  border: 2px solid;
   border-color: var(--w95-shadow) var(--w95-light) var(--w95-light) var(--w95-shadow);
 }
 
@@ -876,7 +876,6 @@ body.tv {
   flex: none;
   width: 28vh;
   height: 28vh;
-  border-width: 2px;
 }
 
 .sp-wide .sp-cover {
@@ -885,8 +884,10 @@ body.tv {
 }
 
 .sp-tall .sp-cover {
-  width: 36vh;
-  height: 36vh;
+  height: 100%;
+  max-height: 36vh;
+  max-width: 100%;
+  aspect-ratio: 1;
 }
 
 .sp-tile .sp-cover {
@@ -959,11 +960,24 @@ body.tv {
   gap: 1.2vh;
 }
 
+.sp-wide .sp-controls {
+  flex-direction: row;
+  gap: 1.2vh;
+}
+
+.sp-wide .sp-transport {
+  flex: 3;
+  min-width: 0;
+}
+
+.sp-wide .sp-transport + .sp-transport {
+  flex: 1.4;
+}
+
 .sp-tall .sp-info,
 .sp-tall .sp-head,
 .sp-tall .sp-controls {
   width: 100%;
-  align-items: center;
   text-align: center;
 }
 
@@ -1001,17 +1015,11 @@ body.tv {
 .sp-device,
 .sp-album,
 .sp-from {
-  font-size: 2.4vh;
+  font-size: 3vh;
   color: #404040;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.sp-full .sp-device,
-.sp-album,
-.sp-from {
-  font-size: 3vh;
 }
 
 .sp-tile .sp-device {
@@ -1129,19 +1137,10 @@ body.tv {
   fill: var(--w95-dark);
 }
 
-.sp-transport .sp-btn {
-  min-width: 11vh;
-  min-height: 10vh;
-}
-
-.sp-full .sp-transport .sp-btn,
+.sp-transport .sp-btn,
 .sp-modes .sp-btn {
   flex: 1;
   min-width: 0;
-}
-
-.sp-full .sp-transport .sp-btn {
-  min-height: 8.4vh;
 }
 
 .sp-modes .sp-here {

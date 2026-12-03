@@ -164,3 +164,64 @@ def test_idle_full_spotify_has_wide_speaker_and_no_marked_playlist(chrome, serve
     assert chrome.eval("document.querySelector('[data-sp=\"speaker\"]').innerText.trim()") == "Speaker not connected"
     fit = _json(chrome, FIT)
     assert fit["over"] == [] and fit["small"] == [] and fit["short"] == [], fit
+
+
+SMALL = """JSON.stringify((() => {
+  const c = document.querySelector('#screen .tv-card[data-kind="spotify"]');
+  const cover = c && c.querySelector('.sp-cover');
+  if (!cover) return null;
+  const s = getComputedStyle(cover);
+  return {border: [s.borderTopWidth, s.borderTopColor, s.borderLeftColor, s.borderBottomColor, s.borderRightColor],
+    words: [...c.querySelectorAll('.sp-transport .sp-btn')].map(b => [b.className, b.textContent,
+      Math.round(b.getBoundingClientRect().height)])};
+})())"""
+
+
+def _small_fit(chrome):
+    fit = _json(chrome, FIT)
+    on_cover = ("sp-toggle", "sp-here")
+    fit["over"] = [o for o in fit["over"] if not o.startswith("H2 in ")
+                   and not ("IMG" in o and any(b in o for b in on_cover))]
+    return fit
+
+
+@needs_chrome
+def test_small_spotify_sizes_match_the_full_look_and_fit(chrome, server, fake):  # noqa: F811
+    ids = _sp_setup(server, sizes=[(2, 2), (2, 1), (1, 2), (1, 1)])
+    chrome.size(1024, 600)
+    _show_screen(server, ids[(2, 2)])
+    chrome.send("Page.navigate", {"url": f"{server}/tv"})
+    _sp_card(chrome, "Music 2x2", lambda o: o["rows"] and o["coverImg"])
+    full = _json(chrome, SMALL)
+    fake.now = {**fake.now, "track": LONG, "artist": LONG}
+    events.publish("spotify_changed")
+    for w, h in [(2, 1), (1, 2), (1, 1)]:
+        title = f"Music {w}x{h}"
+        _show_screen(server, ids[(w, h)])
+        out = _sp_card(chrome, title, lambda o: o["track"] == LONG and o["coverImg"])
+        look = _json(chrome, SMALL)
+        assert look["border"] == full["border"], (title, look)
+        if h == 1 and w == 1:
+            assert out["toggleOnCover"] and look["words"] == []
+        else:
+            assert [b[:2] for b in look["words"]] == [b[:2] for b in full["words"]], (title, look)
+            assert all(b[2] >= 48 for b in look["words"]), (title, look)
+        fit = _small_fit(chrome)
+        assert fit["over"] == [] and fit["small"] == [] and fit["short"] == [] and fit["h2"], (title, fit)
+
+    _sp_tap(chrome, '.sp-cover [data-sp="toggle"]')
+    _until(lambda: fake.sent("POST", "/api/spotify/pause"), bool)
+    assert fake.sent("POST", "/api/spotify/pause")
+
+    fake.now = {**fake.now, "on_board": False, "device": "Phone"}
+    events.publish("spotify_changed")
+    for w, h in [(2, 1), (1, 2), (1, 1)]:
+        title = f"Music {w}x{h}"
+        _show_screen(server, ids[(w, h)])
+        _sp_card(chrome, title, lambda o: o["device"] == "Playing on Phone")
+        fit = _small_fit(chrome)
+        assert fit["over"] == [] and fit["small"] == [] and fit["short"] == [], (title, fit)
+        before = len(fake.sent("POST", "/api/spotify/play-here"))
+        _sp_tap(chrome, '[data-sp="here"]')
+        _until(lambda n=before: len(fake.sent("POST", "/api/spotify/play-here")) > n, bool)
+        assert len(fake.sent("POST", "/api/spotify/play-here")) > before, title
