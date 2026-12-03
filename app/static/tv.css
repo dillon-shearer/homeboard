@@ -893,6 +893,20 @@ body.tv {
   min-height: 0;
 }
 
+.sp-wide:has(> .sp-msg) .sp-cover {
+  width: 22vh;
+  height: 22vh;
+}
+
+.sp-tall:has(> .sp-msg) .sp-cover {
+  width: 26vh;
+  height: 26vh;
+}
+
+.sp-wide:has(> .sp-msg) .sp-track {
+  -webkit-line-clamp: 1;
+}
+
 .sp-cover img {
   display: block;
   width: 100%;
@@ -1278,4 +1292,12 @@ body.tv {
   text-align: center;
   background: #ffffc0;
   border: 1px solid var(--w95-dark);
+}
+
+.sp-wide .sp-msg,
+.sp-tall .sp-msg,
+.sp-tile .sp-msg {
+  position: static;
+  grid-column: 1 / -1;
+  justify-self: stretch;
 }

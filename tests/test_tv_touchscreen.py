@@ -151,6 +151,9 @@ SMALL_SPOTIFY = """(() => { const s = [...document.querySelectorAll('#screen .sp
   .map(n => parseFloat(getComputedStyle(n).fontSize)); return s.length === 2 && s; })()"""
 
 
+LONG_SONG = "A really long song title that wraps onto two lines"
+
+
 def _small_spotify(base, chrome):
     out = {}
     for name, widgets in (
@@ -164,9 +167,23 @@ def _small_spotify(base, chrome):
             assert r.status_code == 201, r.text
         _show(base, chrome, screen)
         sizes = chrome.wait(SMALL_SPOTIFY)
-        chrome.run("new Promise(r => requestAnimationFrame(() => r(true)))")
-        clipped = json.loads(chrome.eval(MEASURE))["clipped"]
-        out[name] = {"sizes": sizes, "clipped": clipped, "layout": layout_problems(chrome, "body")}
+        for state, extra in (("", None), (" elsewhere", "{}"), (" stale", "{stale: true}")):
+            if extra:
+                polls = chrome.eval("window.__polls")
+                chrome.eval(
+                    f"window.__now = Object.assign(window.__song({json.dumps(LONG_SONG)}, 60000),"
+                    f" {{on_board: false, device: 'Kitchen speaker'}}, {extra});"
+                    " window.__test.fire(15000)"
+                )
+                chrome.wait(f"window.__polls > {polls} && window.__inflight === 0")
+                chrome.wait("document.querySelectorAll('#screen [data-sp=\"here\"]').length === 2")
+            chrome.run("new Promise(r => requestAnimationFrame(() => r(true)))")
+            clipped = json.loads(chrome.eval(MEASURE))["clipped"]
+            out[name + state] = {
+                "sizes": sizes,
+                "clipped": clipped,
+                "layout": layout_problems(chrome, "body"),
+            }
     return out
 
 
