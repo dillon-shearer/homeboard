@@ -2,10 +2,11 @@ import json
 
 from app import events
 from tests.chrome import api, needs_chrome
-from tests.test_tv_screen import SP_SHOWN, _sp_until, fake
+from tests.test_tv_screen import SP_QUEUE, SP_SHOWN, _json, _sp_until, _touch, _until, fake
 from tests.test_tv_spotify import _playing
+from tests.test_tv_spotify_queue_edit import _path, edits
 
-__all__ = ["fake"]
+__all__ = ["fake", "edits"]
 
 FRESH = ("GET", "/api/spotify/now?fresh=1")
 
@@ -48,6 +49,8 @@ def test_not_linked_shows_settings_link_and_no_controls(chrome, server, fake):
     assert _player(chrome)["sp"] == 0
     assert chrome.eval("document.getElementById('speaker-group').hidden")
     assert chrome.eval("document.getElementById('playlists-group').hidden")
+    assert chrome.eval("document.getElementById('queue-group').hidden")
+    assert chrome.eval("document.querySelectorAll('#queue li').length") == 0
     assert chrome.eval("window.__errors") == []
 
 
@@ -190,3 +193,133 @@ def test_shuffle_repeat_and_seek(chrome, server, fake):
     elapsed = chrome.eval("document.querySelectorAll('.player-time')[0].textContent")
     assert elapsed in ("1:40", "1:41")
     assert chrome.eval("window.__errors") == []
+
+
+LONG = "A" * 76 + " end"
+
+QUEUE = """JSON.stringify((() => {
+  const rows = [...document.querySelectorAll('#queue li.sp-qrow')];
+  const box = n => { const b = n.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2, b.width, b.height]; };
+  const name = rows.length ? rows[rows.length - 1].querySelector('.sp-name') : null;
+  const order = ['player', 'queue-group', 'board-playlists'].map(id => document.getElementById(id))
+    .map(n => n.getBoundingClientRect().top);
+  return {texts: rows.map(r => r.textContent), none: document.querySelector('#queue li.none')?.textContent || null,
+    grips: rows.map(r => box(r.querySelector('.sp-grip'))), xs: rows.map(r => box(r.querySelector('.sp-qx'))),
+    thumbs: rows.filter(r => r.querySelector('.queue-thumb')).length,
+    held: !!document.querySelector('#queue .held'), scroll: document.scrollingElement.scrollTop,
+    wide: document.scrollingElement.scrollWidth,
+    cut: name ? [name.scrollWidth > name.clientWidth, getComputedStyle(name).textOverflow,
+      name.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(name).fontSize)] : null,
+    order: order, note: document.getElementById('queue-note').hidden ? null : document.getElementById('queue-note').textContent,
+    undo: document.getElementById('queue-undo').hidden ? null : document.getElementById('queue-undo-text').textContent};
+})())"""
+
+SENT_QUEUE = "JSON.stringify(window.__sent.filter(s => s.url.indexOf('/api/spotify/queue/') === 0))"
+
+
+def _queue(chrome, ready):
+    out = _until(lambda: _json(chrome, QUEUE), lambda o: o and ready(o))
+    assert out and ready(out), out
+    return out
+
+
+def _qtext(song):
+    return f"{song['title']} - {song['artist']}"
+
+
+def _queue_page(chrome, server, fake, width=390):
+    api.put(f"{server}/api/spotify/shown", json=SP_SHOWN).raise_for_status()
+    fake.now = _playing()
+    fake.queue = {"linked": True, "songs": SP_QUEUE + [{"uri": "u4", "title": LONG, "artist": "Zed", "cover": None}]}
+    chrome.size(width, 568)
+    chrome.touch(True)
+    chrome.send("Page.navigate", {"url": f"{server}/admin/sound"})
+    chrome.wait("__test.heard('hello') > 0")
+    chrome.wait("document.querySelectorAll('[data-playlist]').length > 0")
+    return _queue(chrome, lambda o: len(o["texts"]) == 4)
+
+
+def _grip_drag(chrome, start, end):
+    _touch(chrome, "touchStart", [{"x": start[0], "y": start[1]}])
+    for x, y in _path(start, end):
+        _touch(chrome, "touchMove", [{"x": x, "y": y}])
+
+
+@needs_chrome
+def test_queue_rows_fit_320px_and_a_handle_drag_moves_a_song(chrome, server, fake, edits):
+    first = _queue_page(chrome, server, fake, 320)
+    chrome.eval("document.getElementById('queue-group').scrollIntoView()")
+    first = _queue(chrome, lambda o: o["scroll"] > 0)
+    grip, top = first["grips"][2], first["grips"][0]
+    edits.gate.clear()
+    _grip_drag(chrome, grip, (grip[0], top[1] - 20))
+    during = _queue(chrome, lambda o: o["held"])
+    _touch(chrome, "touchEnd", [])
+    moved = _queue(chrome, lambda o: not o["held"] and o["texts"][0] == _qtext(SP_QUEUE[2]))
+    edits.gate.set()
+    chrome.wait("!window.__inflight")
+    sent = _json(chrome, SENT_QUEUE)
+
+    edits.fail["move"] = 502
+    grip, top = moved["grips"][2], moved["grips"][0]
+    _grip_drag(chrome, grip, (grip[0], top[1] - 20))
+    _touch(chrome, "touchEnd", [])
+    failed = _queue(chrome, lambda o: o["note"] == "Could not move the song. Try again.")
+    assert first["order"][0] < first["order"][1] < first["order"][2]
+    assert first["thumbs"] == 4 and first["texts"][3] == f"{LONG} - Zed"
+    assert first["wide"] <= 320
+    assert all(g[2] >= 44 and g[3] >= 44 for g in first["grips"] + first["xs"])
+    assert first["cut"] == [True, "ellipsis", True]
+    assert during["scroll"] == first["scroll"] and moved["scroll"] == first["scroll"]
+    assert moved["texts"][:3] == [_qtext(SP_QUEUE[i]) for i in (2, 0, 1)]
+    assert sent == [{"method": "POST", "url": "/api/spotify/queue/move", "body": {"uri": "u3", "from": 2, "to": 0}}]
+    assert failed["texts"] == moved["texts"]
+    assert chrome.eval("window.__errors") == []
+
+
+@needs_chrome
+def test_queue_x_removes_with_undo_a_tap_jumps_and_a_409_refetches(chrome, server, fake, edits):
+    first = _queue_page(chrome, server, fake)
+    chrome.eval("document.querySelectorAll('#queue .sp-qx')[0].click()")
+    gone = _queue(chrome, lambda o: len(o["texts"]) == 3 and o["undo"])
+    _until(lambda: edits.calls, bool)
+    chrome.wait("!window.__inflight")
+    chrome.eval("document.getElementById('queue-undo-btn').click()")
+    back = _queue(chrome, lambda o: len(o["texts"]) == 4 and not o["undo"])
+    _until(lambda: len(edits.calls) == 2, bool)
+    chrome.wait("!window.__inflight")
+    chrome.eval("document.querySelectorAll('#queue .sp-qsong')[1].click()")
+    jumped = _queue(chrome, lambda o: len(o["texts"]) == 2)
+    _until(lambda: len(edits.calls) == 3, bool)
+    chrome.wait("!window.__inflight")
+    sent = _json(chrome, SENT_QUEUE)
+
+    asked = len(fake.sent("GET", "/api/spotify/queue"))
+    edits.fail["jump"] = 409
+    chrome.eval("document.querySelectorAll('#queue .sp-qsong')[0].click()")
+    changed = _queue(chrome, lambda o: o["note"] == "The queue changed. Try again.")
+    refetched = _until(lambda: len(fake.sent("GET", "/api/spotify/queue")), lambda n: n > asked)
+    assert gone["undo"] == "Removed Paper Boats." and gone["texts"][0] == _qtext(SP_QUEUE[1])
+    assert back["texts"] == first["texts"]
+    assert jumped["texts"] == first["texts"][2:]
+    assert [s["url"].rsplit("/", 1)[1] for s in sent] == ["remove", "undo", "jump"]
+    assert sent[0]["body"] == {"uri": "u1", "index": 0} and sent[2]["body"] == {"uri": "u2", "index": 1}
+    assert changed["texts"] == jumped["texts"] and refetched > asked
+    assert chrome.eval("window.__errors") == []
+
+
+@needs_chrome
+def test_queue_empty_and_needs_signin(chrome, server, fake):
+    fake.now = _playing()
+    fake.queue = {"linked": True, "songs": []}
+    _open(chrome, server)
+    empty = _queue(chrome, lambda o: o["none"] and o["none"] != "Loading...")
+    fake.queue = {"linked": True, "needs_signin": True, "songs": []}
+    events.publish("spotify_changed")
+    chrome.wait("!document.getElementById('queue-signin').hidden")
+    signin = chrome.eval("document.getElementById('queue-signin').textContent")
+    link = chrome.eval("document.querySelector('#queue-signin a').getAttribute('href')")
+    assert empty["none"] == "Nothing in the queue. Pick a playlist."
+    assert signin.startswith("Sign in to Spotify again to show the queue.")
+    assert link == "/admin/settings"
+    assert chrome.eval("document.querySelectorAll('#queue li').length") == 0

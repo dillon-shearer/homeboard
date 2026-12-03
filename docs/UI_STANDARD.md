@@ -42,6 +42,7 @@ Where it shows today: app/static/showall.js (ShowAll.apply, shared by both pages
 | --- | --- | --- |
 | Settings > Sound, playlists on the board (#playlists) | app/static/settings_sound.js | Applied |
 | Sound page playlist tiles (#board-playlists) | app/static/sound.js | Applied |
+| Sound page queue (#queue) | app/static/sound.js | Exempt, L2 content |
 | Photo grid | app/static/admin.js | Exempt, L2 content (has its own Show more paging) |
 | Upload progress rows (#upload-list) | app/static/admin.js | Exempt, L2 content (the files just picked) |
 | Photo collection tabs (#tabs) | app/static/admin.js | Exempt, L2 tab row |
@@ -104,7 +105,7 @@ Where it shows today: #cp-kiosk in app/templates/display.html (checkboxes and ra
 ### T5
 The same control looks and acts the same everywhere. Shared behaviour lives in one shared file (like app/static/player.js), never copied per page.
 
-Where it shows today: app/static/player.js (volume used by the TV widget, the Control Panel and /admin/sound); wordTransport in app/static/tv_screen.js builds the Back / Play or Pause / Next word buttons for the 2x2, 2x1 and 1x2 Spotify widgets.
+Where it shows today: app/static/player.js (volume used by the TV widget, the Control Panel and /admin/sound; the queue rows and edits, Player.queueRows and Player.queueEdit, used by the TV widget and /admin/sound); wordTransport in app/static/tv_screen.js builds the Back / Play or Pause / Next word buttons for the 2x2, 2x1 and 1x2 Spotify widgets.
 
 ## Saving and feedback
 
@@ -173,9 +174,10 @@ Where it shows today: not built yet.
 - Photo collections: a photo can be in several; uploads go to the collection that is open.
 - Spotify Shuffle and Repeat are buttons with the pressed look (.on) when on, not checkboxes, so they sit with the transport buttons. Repeat cycles Repeat, Repeat all, Repeat one. The progress bar is a slider; one seek is sent on release. Logic in app/static/player.js (Player.modes).
 - Full-screen (2x2) Spotify widget (picked from a choice sheet 2026-12-02): no "Spotify" heading. Left half: cover (28vh, sunken edge) with title, artist, album, "From <playlist>" and the device line beside it; under it the progress slider with a small handle and one "0:42 / 3:45" text, then Back / Play or Pause / Next as word buttons of the same size, then Shuffle and Repeat as picture buttons on their own row (Repeat one adds a small "1"), then the volume row "- slider +" with no percent and a small square speaker button (picture only) at its end. With nothing playing the speaker stays the wide button with words. Right half: Queue and Playlists tabs (a segmented button row, L2), Queue open first, one list at a time; the playing playlist has the navy highlight with white text. Queue rows are one line: small cover, then "Title - Artist". Queue row building lives in app/static/player.js (Player.queueRows).
-- Half and quarter Spotify widgets match the 2x2 look: the cover has the same sunken edge on every size; 2x1 and 1x2 use the same Back / Play or Pause / Next word buttons (on 2x1 Play here sits beside them, on 1x2 under them and the cover shrinks to make room); 1x1 keeps the play or pause picture button on the cover. They keep the "Spotify" heading and have no queue, tabs, volume, Shuffle or Repeat. On these sizes the stale or error line is its own row under everything, not an overlay (on 2x1 the cover drops to 23vh and the title to 1 line while it shows); with no cover the note picture hides when a button sits on the cover.
+- Half and quarter Spotify widgets match the 2x2 look: the cover has the same sunken edge on every size; 2x1 and 1x2 use the same Back / Play or Pause / Next word buttons (Play here sits beside them in the same row on 2x1 and 1x2); 1x1 keeps the play or pause picture button on the cover. They keep the "Spotify" heading and have no queue, tabs, volume, Shuffle or Repeat. On these sizes the stale or error line is its own row under everything, not an overlay (while it shows the cover drops to 22vh on 2x1 and 26vh on 1x2, and the 2x1 title to 1 line); with no cover the note picture hides when a button sits on the cover.
 - Removing a queue song does not ask first; it shows "Removed <title>." with an Undo button for 5 seconds. This is the operator's agreed exception to F3.
 - Reordering a list on the board is done with a drag handle (three lines, 48px square) on each row. A touch that starts on a handle does not swipe, open the Control Panel or scroll the list; dragging near the list's top or bottom edge scrolls it. Queue rows also have an X to remove, and a tap on the cover or text plays that song. Logic in app/static/player.js (Player.queueEdit).
+- The phone Sound page (/admin/sound) has the Spotify queue too, in a Queue group between the player and the playlist tiles, with the same controls as the board: a 44px drag handle to reorder, X to remove with Undo, tap a song to play it. It uses Player.queueRows and Player.queueEdit from app/static/player.js and shows every row (L2).
 - Control Panel layout (option A, chosen 2026-12-02): Screens is one full-width row of icons on top that scrolls sideways (L3) and marks the channel showing now; under it Sound, Picture and Board sit side by side. Checked by scripts/shot.py --control-panel.
 - Earlier decisions still in force (project brain rows):
   - #10 Every screen except the slideshow is styled Windows 95 from app/static/win95.css; the kiosk page at / stays a plain photo apart from its Control Panel
