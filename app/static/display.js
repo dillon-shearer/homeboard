@@ -1951,7 +1951,9 @@
 
   function onPhotosChanged() {
     loadPhotos().then(function (r) {
-      if (r && r.restart) schedule(0);
+      if (!r || !r.restart) return;
+      state.shownAt = -Infinity;
+      schedule(0);
     });
   }
 

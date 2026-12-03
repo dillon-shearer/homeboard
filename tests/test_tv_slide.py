@@ -205,3 +205,31 @@ def test_drag_on_a_volume_slider_does_not_swipe():
         """
     )
     assert r == {"moved": "translateX(100vw)", "end": "translateX(100vw)", "puts": []}
+
+
+@needs_node
+def test_photo_removed_behind_a_screen_is_swapped_on_return():
+    r = _kiosk(
+        """
+        server.settings.interval_s = 600;
+        await advance(1500);
+        const front = () => [els["layer-a"], els["layer-b"]].find((l) => l.classList.contains("front")).getAttribute("src");
+        const before = front();
+        touch.touchstart(at(800));
+        touch.touchmove(at(500));
+        touch.touchend(at(500));
+        await advance(300);
+        server.photos = server.photos.filter((p) => p.url !== before);
+        sources[sources.length - 1].emit("photos_changed");
+        await advance(1500);
+        const behind = front();
+        touch.touchstart(at(500));
+        touch.touchmove(at(700));
+        touch.touchend(at(700));
+        await advance(5000);
+        console.log(JSON.stringify({before, behind, after: front()}));
+        """
+    )
+    assert r["before"] == "/p/1.jpg"
+    assert r["behind"] == "/p/1.jpg"
+    assert r["after"] == "/p/2.jpg"

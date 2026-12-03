@@ -1335,6 +1335,13 @@ body.tv {
   justify-self: stretch;
 }
 
+.tv-card > .tv-note {
+  position: static;
+  flex: none;
+  order: 1;
+  margin-top: 1vh;
+}
+
 .sp-undo-line {
   display: flex;
   align-items: center;

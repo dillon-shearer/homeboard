@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from app import events, routes_sound, spotify, weather
 from app.main import create_app
-from tests.chrome import api, api_at, needs_chrome, needs_node
+from tests.chrome import api, api_at, layout_problems, needs_chrome, needs_node
 from tests.test_control_panel import DOWN as PANEL_DOWN
 from tests.test_control_panel import HIDDEN, OPEN
 from tests.test_tv_spotify import SIZES as SP_SIZES
@@ -678,6 +678,7 @@ def test_tapping_tv_rows_ticks_items_and_swipes_do_not(chrome, server):
         lambda: chrome.eval("(n => n ? n.textContent : '')(document.querySelector('.tv-note'))"),
         bool,
     )
+    note_layout = layout_problems(chrome, "body")
     reverted = _until(lambda: _json(chrome, row), lambda r: r and not r["done"])
     assert api.patch(f"{server}/api/widgets/{widget['id']}", json={"h": 1}).status_code == 200
     small = _until(lambda: _json(chrome, HEIGHTS), lambda o: o["condensed"])
@@ -686,6 +687,7 @@ def test_tapping_tv_rows_ticks_items_and_swipes_do_not(chrome, server):
     assert unticked and not unticked["done"] and api_off is False
     assert after_swipe["done"] is False and api_swipe is False
     assert note == "Could not save that. Try again." and reverted and not reverted["done"]
+    assert note_layout == []
     for out in (full, small):
         assert out["heights"] and out["notes"] == 0
         assert all(h >= 48 for h in out["heights"]), out
