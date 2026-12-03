@@ -128,6 +128,7 @@ def test_drag_handle_moves_a_song_at_once_and_goes_back_on_failure(chrome, serve
     edits.gate.set()
     after = _queue(chrome, lambda o: o["album"] == "Another album")
     sent = _json(chrome, SENT)
+    chrome.wait("window.__inflight === 0")
 
     edits.fail["move"] = 502
     grip, top = after["grips"][2], after["grips"][0]
@@ -200,6 +201,7 @@ def test_x_removes_with_undo_and_a_tap_jumps(chrome, server, fake, edits):  # no
     _touch(chrome, "touchStart", [{"x": row["songs"][1][0], "y": row["songs"][1][1]}])
     _touch(chrome, "touchEnd", [])
     _until(lambda: len(edits.calls) == 4, bool)
+    chrome.wait("!window.__inflight")
     sent = _json(chrome, SENT)
 
     fake.queue = {"linked": True, "songs": SP_QUEUE}

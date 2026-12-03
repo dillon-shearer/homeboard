@@ -19,7 +19,7 @@
   var STEP = 2;
   var MAX_POLL_MS = 60000;
   var IDLE_TEXT = "Nothing playing";
-  var SPEAKER_DOWN_TEXT = "Could not reach the speaker";
+  var SPEAKER_DOWN_TEXT = "Could not reach the speaker. Try again.";
 
   var now = null;
   var at = 0;
@@ -430,7 +430,7 @@
   }
 
   function speakerError(err) {
-    $("speaker-state").textContent = err.status === 503 ? "Helper not running" : "Speaker status unknown";
+    $("speaker-state").textContent = err.status === 503 ? "Sound service not running" : "Speaker status unknown";
     $("speaker-toggle").disabled = busy;
   }
 

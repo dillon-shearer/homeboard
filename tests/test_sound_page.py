@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from tests.chrome import needs_chrome
+from tests.chrome import needs_chrome, phone_overflow
 from tests.test_lists_page import _wait
 from tests.test_settings_sound import _fake
 
@@ -66,11 +66,21 @@ def test_sound_page_says_helper_not_running(chrome, server, monkeypatch):
     _open(chrome, server)
     speaker = _wait(
         chrome,
-        "(t => t === 'Helper not running' && t)"
+        "(t => t === 'Sound service not running' && t)"
         "(document.getElementById('speaker-state').textContent)",
     )
     state = _wait(chrome, "!document.getElementById('not-linked').hidden")
     errors = chrome.eval("window.__errors")
-    assert speaker == "Helper not running"
+    assert speaker == "Sound service not running"
     assert state is True
     assert errors == []
+
+
+@needs_chrome
+def test_sound_page_fits_320_wide(chrome, server, monkeypatch):
+    _fake(monkeypatch)
+    chrome.touch(True, 5)
+    chrome.size(320, 800)
+    chrome.send("Page.navigate", {"url": f"{server}/admin/sound"})
+    _wait(chrome, "document.querySelector('.player-track')?.textContent === 'Song'")
+    assert phone_overflow(chrome) == []

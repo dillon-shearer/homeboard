@@ -8,6 +8,10 @@
 }
 
 .tab {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   min-height: 32px;
   padding: 6px 12px;
   font-family: var(--w95-font);
@@ -219,37 +223,33 @@
   grid-column: 1 / -1;
 }
 
-#list-form .w95-input, #list-form .w95-select {
+#list-form .w95-input {
   width: 100%;
   min-width: 0;
 }
 
-.w95-select {
-  min-height: 32px;
-  padding: 2px 4px;
-  font-family: var(--w95-font);
-  font-size: inherit;
-  color: var(--w95-dark);
-  background: var(--w95-light);
-  border: 1px solid;
-  border-color: var(--w95-shadow) var(--w95-light) var(--w95-light) var(--w95-shadow);
-  box-shadow: inset 1px 1px 0 var(--w95-dark);
-  border-radius: 0;
-}
-
-.w95-select:focus-visible {
-  outline: 1px dotted var(--w95-dark);
-  outline-offset: -4px;
-}
-
-.buttons .del {
-  margin-right: auto;
-}
-
 @media (pointer: coarse) {
-  .w95-select {
-    font-size: 16px;
+  .tab {
     min-height: 44px;
+  }
+
+  .tab.add {
+    min-width: 44px;
+  }
+
+  .pin {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .item .row {
+    padding-left: 0;
+  }
+
+  .item-check {
+    width: 44px;
+    justify-content: center;
   }
 }
 

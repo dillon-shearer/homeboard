@@ -17,9 +17,15 @@
   margin-top: 8px;
 }
 
+.playlists .w95-check {
+  max-width: 100%;
+}
+
 .playlists .w95-check > span {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .sound-sub {
@@ -62,13 +68,19 @@
 .player-track {
   font-weight: bold;
   text-align: center;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
 .player-artist {
   margin-top: 2px;
   text-align: center;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .player-device,
@@ -184,7 +196,9 @@
 
 .player-name {
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 #queue .sp-queue {
@@ -330,4 +344,12 @@
 
 #queue-note {
   margin: 10px 0 0;
+}
+
+@media (pointer: coarse) {
+  .sound-line a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }

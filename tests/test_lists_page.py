@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from tests.chrome import api_at, needs_chrome
+from tests.chrome import api_at, needs_chrome, phone_overflow
 
 STATIC = Path(__file__).resolve().parent.parent / "app" / "static"
 LISTS_JS = STATIC / "lists.js"
@@ -450,3 +450,53 @@ def test_calendar_month_row_stays_on_one_line(chrome, server):
         assert labels == ([m[:3] for m in MONTHS] if width < 390 else MONTHS), where
         for f in row["fit"]:
             assert f["width"] >= f["need"] - 0.5, (where, f)
+
+
+@needs_chrome
+def test_lists_page_and_windows_fit_320_wide(chrome, server):
+    with api_at(server) as c:
+        shop = c.post(
+            "/api/lists", json={"name": "Supercalifragilisticexpialidocious shopping"}
+        ).json()
+        for t in ("milk", "Supercalifragilisticexpialidociousandmorewordswithoutanyspaces"):
+            c.post(f"/api/lists/{shop['id']}/items", json={"text": t})
+    chrome.touch(True, 5)
+    chrome.size(320, 800)
+    chrome.send("Page.navigate", {"url": f"{server}/admin/lists"})
+    tab = f"document.querySelector('.tab[data-id=\"{shop['id']}\"]')"
+    _wait(chrome, f"!!{tab}")
+    chrome.eval(f"{tab}.click()")
+    _wait(chrome, "document.querySelectorAll('#items .item').length === 2")
+    assert phone_overflow(chrome) == []
+    chrome.eval("document.querySelector('#items .text').click()")
+    assert phone_overflow(chrome) == []
+    chrome.eval("document.getElementById('item-cancel').click()")
+    chrome.eval("document.getElementById('list-options').click()")
+    assert phone_overflow(chrome) == []
+
+
+@needs_chrome
+def test_clear_done_asks_first(chrome, server):
+    with api_at(server) as c:
+        shop = c.post("/api/lists", json={"name": "Shop"}).json()
+        for t in ("milk", "eggs"):
+            item = c.post(f"/api/lists/{shop['id']}/items", json={"text": t}).json()
+            if t == "milk":
+                c.patch(f"/api/items/{item['id']}", json={"done": True})
+    chrome.size(400, 800)
+    chrome.send("Page.navigate", {"url": f"{server}/admin/lists"})
+    tab = f"document.querySelector('.tab[data-id=\"{shop['id']}\"]')"
+    _wait(chrome, f"!!{tab}")
+    chrome.eval(f"{tab}.click()")
+    _wait(chrome, "!document.getElementById('clear-done').hidden")
+    chrome.eval("document.getElementById('clear-done').click()")
+    asked = chrome.eval("document.getElementById('clear-text').textContent")
+    chrome.eval("document.getElementById('clear-cancel').click()")
+    kept = len(_items(server, shop["id"], lambda items: True))
+    back = chrome.eval("document.activeElement.id")
+    chrome.eval("document.getElementById('clear-done').click()")
+    chrome.eval("document.getElementById('confirm-clear').click()")
+    left = _items(server, shop["id"], lambda items: len(items) == 1)
+    assert asked == "Clear the 1 done item?"
+    assert kept == 2 and back == "clear-done"
+    assert [i["text"] for i in left] == ["eggs"]

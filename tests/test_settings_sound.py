@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app import routes_sound, spotify
 from app.main import create_app
-from tests.chrome import needs_chrome
+from tests.chrome import needs_chrome, phone_overflow
 from tests.test_lists_page import _wait
 
 PLAYLISTS = [
@@ -208,7 +208,7 @@ def test_helper_down_shows_helper_not_running(chrome, server, monkeypatch):
     _open(chrome, server)
     speaker = _wait(
         chrome,
-        "(t => t === 'Helper not running' && t)"
+        "(t => t === 'Sound service not running' && t)"
         "(document.getElementById('speaker-state').textContent)",
     )
     note = _wait(
@@ -225,10 +225,10 @@ def test_helper_down_shows_helper_not_running(chrome, server, monkeypatch):
         "(t => t !== 'Connecting...' && t)(document.getElementById('speaker-state').textContent)",
     )
     errors = chrome.eval("window.__errors")
-    assert speaker == "Helper not running"
+    assert speaker == "Sound service not running"
     assert note == "Sign in to Spotify first"
     assert login is True
-    assert after == "Helper not running"
+    assert after == "Sound service not running"
     assert errors == []
 
 
@@ -301,3 +301,31 @@ def test_sign_in_without_queue_scope_asks_to_sign_in_again(chrome, server, monke
     assert line == "Sign in to Spotify again to show the queue."
     assert login is False
     assert chrome.eval("window.__errors") == []
+
+
+@needs_chrome
+def test_settings_page_fits_320_wide(chrome, server, monkeypatch):
+    _fake(monkeypatch)
+    chrome.touch(True, 5)
+    chrome.size(320, 800)
+    chrome.send("Page.navigate", {"url": f"{server}/admin/settings"})
+    _wait(chrome, "document.querySelectorAll('#playlists li').length > 0")
+    _wait(chrome, "document.getElementById('idle-minutes').value !== ''")
+    assert phone_overflow(chrome) == []
+    chrome.eval("document.getElementById('restart').click()")
+    assert phone_overflow(chrome) == []
+
+
+@needs_chrome
+def test_failed_playlist_save_puts_the_ticks_back(chrome, server, monkeypatch):
+    _fake(monkeypatch)
+    _open(chrome, server)
+    _wait(chrome, "document.querySelectorAll('#playlists input').length === 3")
+    chrome.eval(
+        "(real => { window.fetch = (u, o) => o && o.method === 'PUT'"
+        " ? Promise.resolve(new Response('{}', {status: 500})) : real(u, o); })(window.fetch)"
+    )
+    chrome.eval("document.querySelector('#playlists input[data-id=\"p2\"]').click()")
+    error = _wait(chrome, "document.getElementById('settings-error').textContent")
+    _wait(chrome, "!document.querySelector('#playlists input[data-id=\"p2\"]').checked")
+    assert error == "Could not save the playlists. Try again."

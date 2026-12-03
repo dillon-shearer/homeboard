@@ -9,7 +9,7 @@ If a UI choice is not covered here, stop and ask the operator, then add the answ
 ### S1
 Phone depth: everything is at most 2 taps from Start. Start > page > one window. A window never opens another window; a yes/no confirm is the only exception.
 
-Where it shows today: app/templates/lists.html (Start > Lists > item window, with the delete confirm as the only window on top).
+Where it shows today: app/templates/lists.html (Start > Lists > item window, with the delete confirm as the only window on top). A tap that picks a tab, a day or a collection inside a page chooses content and is not a level (like tabs in S2). Phone pages: Start pass (Edit > screen window; the delete confirm is the only window on top), Photos pass, Calendar pass, Lists pass, Settings pass, Sound pass, About pass.
 
 ### S2
 Board depth: Control Panel > Settings dialog is the deepest. Same confirm exception. Tabs inside a dialog are not a new level.
@@ -19,12 +19,12 @@ Where it shows today: app/templates/display.html (#control-panel > Settings... o
 ### S3
 A new feature goes into an existing page or group first. A new Start icon, a new page or a new widget kind needs the operator's OK.
 
-Where it shows today: app/templates/start.html (the fixed Start icons: Photos, Calendar, Lists, Settings, Sound).
+Where it shows today: app/templates/start.html (the fixed Start icons: Photos, Calendar, Lists, Settings, Sound). No phone page adds an icon, page or widget kind beyond these (all pages pass).
 
 ### S4
 Settings live only on the phone Settings page and the board Settings dialog. Photos, Lists, Calendar and Sound pages hold content, not settings.
 
-Where it shows today: app/templates/settings.html (phone) and #cp-kiosk in app/templates/display.html (board). Spotify sign-in, speaker and playlists sit in the Settings Sound group (app/static/settings_sound.js), not on /admin/sound.
+Where it shows today: app/templates/settings.html (phone) and #cp-kiosk in app/templates/display.html (board). Spotify sign-in, speaker and playlists sit in the Settings Sound group (app/static/settings_sound.js), not on /admin/sound. A tick that belongs to one item (Photos "Show on the board" per collection, Lists "Open on the TV" per list) is content, not a setting. Speaker Connect on /admin/sound is an action, not a setting. All phone pages pass.
 
 ### S5
 No typing on the board. Anything that needs a keyboard is phone only.
@@ -53,12 +53,12 @@ Where it shows today: app/static/showall.js (ShowAll.apply, shared by both pages
 | Calendar day events (#day-events) | app/static/calendar.js | Exempt, L2 content |
 | TV screen buttons on Start (#tv-stops) | app/static/tv_admin.js | Exempt, L2 segmented buttons |
 | Widget size and widget list (#widget-size, #widget-list) | app/static/tv_admin.js | Exempt, native select |
-| settings.js, start.js | | No list built from an array |
+| settings.js, start.js, about.js | | No list built from an array |
 
 ### L2
 Exempt from L1: content itself (photo grid, list items, calendar events), tab rows and segmented button rows (the open one is always in view).
 
-Where it shows today: app/templates/admin.html (the photo grid shows every photo).
+Where it shows today: app/templates/admin.html (the photo grid shows every photo). Also list items (lists.js), calendar day events (calendar.js) and the Sound queue (sound.js).
 
 ### L3
 On the board nothing is cut off without a way to reach it: it scrolls under the finger.
@@ -68,7 +68,7 @@ Where it shows today: app/static/tv.css (.tv-card ul.sp-pls and ul.sp-queue, the
 ### L4
 Text never spills out of its box: names are one line ending in "...", titles wrap to 2 lines at most.
 
-Where it shows today: app/static/tv.css (one-line names with text-overflow: ellipsis, like the full-screen Spotify artist, album, "From" and queue rows; .sp-track title clamped to 2 lines), checked with 80-character names by tests/test_tv_spotify_columns.py.
+Where it shows today: app/static/tv.css (one-line names with text-overflow: ellipsis, like the full-screen Spotify artist, album, "From" and queue rows; .sp-track title clamped to 2 lines), checked with 80-character names by tests/test_tv_spotify_columns.py. Phone: screen buttons on Start, list tabs, photo collection tabs and ticks, Settings playlist ticks and the Sound page artist and playlist tiles are one line with "..."; the Sound page track and calendar event titles stop at 2 lines. List item text is content and wraps in full (L2).
 
 ### L5
 Photo screen: things in the same row never overlap. Caption wraps to 3 lines, shrinks to a floor, then "...".
@@ -85,7 +85,7 @@ Where it shows today: layout_problems in tests/chrome.py (one JS check, also use
 ### T1
 Tap targets: 44px minimum on the phone, 48px on the board.
 
-Where it shows today: app/static/win95.css (44px phone minimum) and app/static/display.css (48px Control Panel controls).
+Where it shows today: app/static/win95.css (44px phone minimum) and app/static/display.css (48px Control Panel controls). Phone pages on a touch screen: every control is 44px or has a 44px touch area (buttons and ticks through their ::after area). Exception: Calendar month grid days are 37px wide at 320px (7 columns), 48px tall.
 
 ### T2
 Board text floor: 18px (3vh at 600px tall). Checked at 1024x600.
@@ -95,61 +95,61 @@ Where it shows today: app/static/tv.css (3vh floors, the Spotify device line inc
 ### T3
 Every tap shows its result at once; the server confirms after. On failure the control goes back and a message shows.
 
-Where it shows today: app/static/player.js (Player.volumeChain shows the new volume at once, then PUTs it).
+Where it shows today: app/static/player.js (Player.volumeChain shows the new volume at once, then PUTs it). Phone: Start TV buttons, collection "Show on the board", list ticks and pins, every Settings control and the Settings playlist ticks (put back on a failed save) pass. Windows with Save show the result when they close (F1).
 
 ### T4
 One control per job: on/off = checkbox, pick one = radio buttons, small number = "- value +" stepper with hold to repeat, 0-100 range = slider with - and + beside it.
 
-Where it shows today: #cp-kiosk in app/templates/display.html (checkboxes and radio buttons) and the /admin/sound volume slider with - and + (app/static/sound.js). Hold to repeat on steppers: not built yet.
+Where it shows today: #cp-kiosk in app/templates/display.html (checkboxes and radio buttons) and the /admin/sound volume slider with - and + (app/static/sound.js). Hold to repeat on steppers: Player.holdStep in app/static/player.js, used by every Settings stepper and the night and day brightness. Settings Brightness has - and + beside its slider (steps of 5, like the night levels). A native dropdown is allowed for a pick-one list (Settings "Back to Photos after", Calendar "Repeats", the screen window Size and List). The pin button on a list row is a quick toggle for the item window's Pinned tick.
 
 ### T5
 The same control looks and acts the same everywhere. Shared behaviour lives in one shared file (like app/static/player.js), never copied per page.
 
-Where it shows today: app/static/player.js (volume used by the TV widget, the Control Panel and /admin/sound; the queue rows and edits, Player.queueRows and Player.queueEdit, used by the TV widget and /admin/sound); wordTransport in app/static/tv_screen.js builds the Back / Play or Pause / Next word buttons for the 2x2, 2x1 and 1x2 Spotify widgets.
+Where it shows today: app/static/player.js (volume used by the TV widget, the Control Panel and /admin/sound; the queue rows and edits, Player.queueRows and Player.queueEdit, used by the TV widget and /admin/sound); wordTransport in app/static/tv_screen.js builds the Back / Play or Pause / Next word buttons for the 2x2, 2x1 and 1x2 Spotify widgets. app/static/ui.js holds the phone page helpers: Ui.showError (the error toast on Photos, Calendar and Lists), Ui.status (the status bar poll on Start, Photos, Calendar, Lists and Settings) and Ui.every (polls that stop while the page is hidden).
 
 ## Saving and feedback
 
 ### F1
 Settings save as you change them, no Save button. Windows that edit one item (a photo, an event, a list item) use Save and Cancel.
 
-Where it shows today: app/static/settings.js (each change saves at once) and app/templates/lists.html (item window with Save and Cancel).
+Where it shows today: app/static/settings.js (each change saves at once) and app/templates/lists.html (item window with Save and Cancel). Also the photo, collection, event, list options and screen name windows (Save or OK and Cancel). The screen window saves each widget change at once and closes with Done. All phone pages pass.
 
 ### F2
 Errors are one plain sentence: "Could not <do it>. Try again." Never a code or a raw server message.
 
-Where it shows today: app/static/settings.js ("Could not restart the board. Try again.").
+Where it shows today: app/static/settings.js ("Could not restart the board. Try again."). Phone pages no longer show a raw server message or code: Settings, Settings Sound and Start errors, and a failed photo upload ("Could not upload this photo. Try again."). Known upload reasons stay as plain sentences ("This photo is too large").
 
 ### F3
 Anything that deletes or restarts asks first, in a Windows 95 warning dialog, with the button named for the action.
 
-Where it shows today: app/templates/lists.html (delete dialog with the warning icon and a Delete button).
+Where it shows today: app/templates/lists.html (delete dialog with the warning icon and a Delete button; "Clear done" asks with a Clear button). Also delete photo, delete collection, delete event, delete screen, restart board and unlink Spotify. Queue song removal uses Undo instead (Decisions log).
 
 ### F4
 Loading says "Loading...". Empty says what to do next.
 
-Where it shows today: app/templates/settings.html (#playlists-note "Loading...").
+Where it shows today: app/templates/settings.html (#playlists-note "Loading..."). Every phone status bar, the photo grid, the lists, the calendar day, the screen window layout and About show "Loading..." first. Empty lines say what to do next ("Nothing on this day. Tap Add Event to add one.").
 
 ### F5
 Pages update live with no reload, and never redraw under an open window.
 
-Where it shows today: app/static/lists.js (live updates, held back while an item, name or delete window is open).
+Where it shows today: app/static/lists.js (live updates, held back while an item, name, delete or clear window is open). Also Photos (held while a window or drag is open), Calendar (held while the event window is open), Start (screen list held while a screen window is open) and Settings (a field being typed in is not overwritten). About loads once.
 
 ## Look and wording
 
 ### K1
 Windows 95 only, from app/static/win95.css: no new colours, rounded corners, dark mode or emoji. The photo screen stays a bare photo.
 
-Where it shows today: app/static/win95.css, used by every phone page; app/templates/display.html stays a bare photo.
+Where it shows today: app/static/win95.css, used by every phone page; app/templates/display.html stays a bare photo. All phone pages pass.
 
 ### K2
 Plain words, sentence case, ASCII only ("Speaker", not "Bluetooth sink").
 
-Where it shows today: app/templates/settings.html (the "Speaker" group).
+Where it shows today: app/templates/settings.html (the "Speaker" group). Settings and Sound say "Sound service not running" when the Pi's sound helper is down.
 
 ### K3
 Phone pages fit 320px wide with no sideways scroll. Board screens fit 1024x600 with no overflow.
 
-Where it shows today: the board layout check, layout_problems in tests/chrome.py (L6), run at 1024x600 by tests/test_control_panel.py, tests/test_kiosk_settings_dialog.py and tests/test_tv_touchscreen.py. Phone at 320px: not built yet as a check.
+Where it shows today: the board layout check, layout_problems in tests/chrome.py (L6), run at 1024x600 by tests/test_control_panel.py, tests/test_kiosk_settings_dialog.py and tests/test_tv_touchscreen.py. Phone at 320px: phone_overflow in tests/chrome.py (no sideways scroll on the page or inside a window), run with touch on by tests/test_start_screen.py (Start, its screen window, About), tests/test_photo_focus.py (Photos and the photo window), tests/test_calendar_page.py (Calendar, the event and delete windows), tests/test_lists_page.py (Lists and its windows), tests/test_settings_sound.py (Settings) and tests/test_sound_page.py (Sound).
 
 ## Process
 
@@ -179,6 +179,7 @@ Where it shows today: not built yet.
 - Reordering a list on the board is done with a drag handle (three lines, 48px square) on each row. A touch that starts on a handle does not swipe, open the Control Panel or scroll the list; dragging near the list's top or bottom edge scrolls it. Queue rows also have an X to remove, and a tap on the cover or text plays that song. Logic in app/static/player.js (Player.queueEdit).
 - The phone Sound page (/admin/sound) has the Spotify queue too, in a Queue group between the player and the playlist tiles, with the same controls as the board: a 44px drag handle to reorder, X to remove with Undo, tap a song to play it. It uses Player.queueRows and Player.queueEdit from app/static/player.js and shows every row (L2).
 - Control Panel layout (option A, chosen 2026-12-02): Screens is one full-width row of icons on top that scrolls sideways (L3) and marks the channel showing now; under it Sound, Picture and Board sit side by side. Checked by scripts/shot.py --control-panel.
+- Phone audit (#167) answers: Lists "Clear done" asks first in a warning window with a Clear button (F3). A native dropdown is fine for a pick-one list; Settings "Back to Photos after", Calendar "Repeats" and the screen window Size and List stay dropdowns (T4). Calendar month grid days may be under 44px wide at 320px (T1). A collection's "Show on the board" and a list's "Open on the TV" belong to that item and stay on Photos and Lists (S4). "Helper not running" reads "Sound service not running" on the phone (K2).
 - Board text floor (T2), answered 2026-12-02: every text line on the board is at least 18px (3vh at 600px), including half-size list rows, "+N more", the "when" line under an event, the weather hint and the "as of" line. Exempt as dense grids: the month and week calendar day cells and their event chips, and the 7 weather day cells. The board Settings dialog starts clock, date and caption size at 3; a 2 set on the phone shows as 3 on the board. The boot screen label stays as drawn, since it must match the boot picture when the page takes over.
 - Calendar widget lists (L3), answered 2026-12-02: the Today and "Coming up" lists in the calendar widget may cut extra events to "+N more" with no way to reach them on the board; the phone Calendar shows everything. Month and week grid days open a day window on tap.
 - Failed saves on the board (T3, F2), answered 2026-12-02: a list tick or a list open/close on the TV that fails shows "Could not save that. Try again." as a yellow line at the bottom of the list card for 3 seconds (the Spotify note look). In the Control Panel a failed brightness save shows "Could not save the brightness. Try again." under the slider, and a failed speaker switch shows "Could not connect the speaker. Try again." (or "disconnect") as the speaker state, up to 2 lines.

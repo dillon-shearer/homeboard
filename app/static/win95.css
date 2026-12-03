@@ -141,7 +141,7 @@
   min-width: 0;
 }
 
-.w95-group > legend, .w95-legend {
+.w95-legend {
   padding: 0 4px;
   margin-left: 4px;
   background: var(--w95-face);
@@ -203,17 +203,30 @@
   flex-wrap: wrap;
 }
 
-.w95-row + .w95-row {
-  margin-top: 12px;
-}
-
 .w95-seg {
   display: inline-flex;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .w95-seg .w95-btn {
   min-width: 96px;
+}
+
+.w95-seg [data-screen-id], .w95-seg .stop-edit .w95-btn:not(.move) {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 22px;
+}
+
+.w95-seg.editing {
+  display: flex;
+  flex: 1 1 100%;
+  min-width: 0;
 }
 
 .w95-seg .stop-edit {
@@ -226,10 +239,12 @@
 
 .w95-seg.editing .stop-edit {
   flex: 0 0 100%;
+  min-width: 0;
 }
 
 .w95-seg.editing .stop-edit .w95-btn:not(.move) {
   flex: 1 1 auto;
+  min-width: 0;
 }
 
 .w95-seg .stop-edit .move {
@@ -248,7 +263,7 @@
   font-size: 0.9em;
 }
 
-.w95-btn:disabled, .w95-btn[aria-disabled="true"] {
+.w95-btn:disabled {
   color: var(--w95-shadow);
   text-shadow: 1px 1px 0 var(--w95-light);
   cursor: default;
@@ -535,6 +550,12 @@ a.w95-icon:active .w95-icon-label, a.w95-icon:hover .w95-icon-label {
   .title-close::after {
     content: "";
     position: absolute;
-    inset: -14px;
+    inset: -14px -6px -14px -14px;
+  }
+
+  .w95-footlink a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }

@@ -3,6 +3,7 @@
 
   var P = typeof Player !== "undefined" ? Player : require("./player.js");
   var Rows = typeof ShowAll !== "undefined" ? ShowAll : require("./showall.js");
+  var U = typeof Ui !== "undefined" ? Ui : require("./ui.js");
   var send = P.send;
   var getJSON = P.getJSON;
   var holdStep = P.holdStep;
@@ -106,7 +107,7 @@
   }
 
   function speakerError(err) {
-    $("speaker-state").textContent = err.status === 503 ? "Helper not running" : "Speaker status unknown";
+    $("speaker-state").textContent = err.status === 503 ? "Sound service not running" : "Speaker status unknown";
   }
 
   function loadSpeaker() {
@@ -154,8 +155,8 @@
     send("PUT", "/api/settings", { speaker_idle_minutes: Number(v) }).then(function (s) {
       showError("");
       renderIdle(s.speaker_idle_minutes);
-    }).catch(function (err) {
-      showError(err.message + ". Try again.");
+    }).catch(function () {
+      showError("Could not save the setting. Try again.");
       loadSettings();
     });
   }
@@ -215,8 +216,9 @@
       return send("PUT", "/api/spotify/shown", body);
     }).then(function () {
       showError("");
-    }).catch(function (err) {
-      showError(err.message + ". Try again.");
+    }).catch(function () {
+      showError("Could not save the playlists. Try again.");
+      loadPlaylists();
     });
   }
 
@@ -287,11 +289,12 @@
 
   function unlink() {
     $("unlink-dialog").hidden = true;
+    $("spotify-unlink").focus();
     send("POST", "/api/spotify/unlink").then(function (s) {
       showError("");
       renderSpotify(s);
-    }).catch(function (err) {
-      showError(err.message + ". Try again.");
+    }).catch(function () {
+      showError("Could not unlink Spotify. Try again.");
     });
   }
 
@@ -310,19 +313,9 @@
   document.addEventListener("homeboard:settings", function (e) {
     if (typeof e.detail.speaker_idle_minutes === "number") renderIdle(e.detail.speaker_idle_minutes);
   });
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState !== "visible") return;
-    loadNow();
-    loadSpeaker();
-  });
-  setInterval(function () {
-    if (document.visibilityState === "visible") loadNow();
-  }, NOW_MS);
-  setInterval(function () {
-    if (document.visibilityState === "visible") loadSpeaker();
-  }, SPEAKER_MS);
+  U.every(loadNow, NOW_MS);
+  U.every(loadSpeaker, SPEAKER_MS);
 
-  loadSettings();
   loadSpeaker();
   loadNow();
 })();

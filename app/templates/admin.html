@@ -45,6 +45,7 @@
 <span class="hint">Tap a photo to edit it</span>
 </div>
 
+<p id="grid-loading" class="empty w95-sunken">Loading...</p>
 <div id="grid" class="grid"></div>
 <p id="grid-empty" class="empty w95-sunken" hidden>No photos yet. Tap Add Photos to start.</p>
 <div id="grid-error" class="empty grid-error w95-sunken" role="alert" hidden>
@@ -56,8 +57,8 @@
 
 </div>
 <div class="w95-statusbar" role="status">
-<span id="photo-count">0 photos</span>
-<span class="display-cell"><img id="now-thumb" class="now-thumb" alt="" hidden><span id="display-state">Display ...</span></span>
+<span id="photo-count">Loading...</span>
+<span class="display-cell"><img id="now-thumb" class="now-thumb" alt="" hidden><span id="display-state">Loading...</span></span>
 <span id="disk-warning" class="disk-warning" hidden></span>
 </div>
 </main>
@@ -157,6 +158,7 @@
 </div>
 </div>
 </div>
+<script src="{{ static_url('ui.js') }}"></script>
 <script src="{{ static_url('showall.js') }}"></script>
 <script src="{{ static_url('admin.js') }}"></script>
 </body>

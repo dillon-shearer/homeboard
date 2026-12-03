@@ -14,9 +14,8 @@
   if (typeof module !== "undefined" && module.exports) module.exports = Calendar;
   if (typeof document === "undefined") return;
 
-  var STATUS_MS = 10000;
-  var TOAST_MS = 4000;
-  var TOAST_FADE_MS = 400;
+  var Ui = root.Ui || require("./ui.js");
+  var showError = Ui.showError;
   var MAX_BACKOFF_S = 30;
 
   function $(id) {
@@ -42,23 +41,6 @@
     });
   }
 
-  var toastTimer = null;
-
-  function showError(msg) {
-    var el = $("toast");
-    clearTimeout(toastTimer);
-    $("toast-text").textContent = msg;
-    el.classList.remove("fade");
-    el.hidden = false;
-    toastTimer = setTimeout(function () {
-      el.classList.add("fade");
-      toastTimer = setTimeout(function () {
-        el.hidden = true;
-        el.classList.remove("fade");
-      }, TOAST_FADE_MS);
-    }, TOAST_MS);
-  }
-
   var today = localToday(new Date());
   var view = { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) };
   var selected = today;
@@ -68,14 +50,8 @@
   var editing = null;
   var opener = null;
   var stale = false;
-
-  function loadStatus() {
-    return getJSON("/api/status").then(function (s) {
-      $("display-state").textContent = s.display_connected ? "Display online" : "Display offline";
-    }).catch(function () {
-      $("display-state").textContent = "Server not reachable";
-    });
-  }
+  var loading = true;
+  var EMPTY_DAY = "Nothing on this day. Tap Add Event to add one.";
 
   function fillYears() {
     var sel = $("year-select");
@@ -102,11 +78,14 @@
     var end = cells[cells.length - 1].date;
     return getJSON("/api/events?start=" + start + "&end=" + end).then(function (data) {
       if (seq !== loadSeq) return;
+      loading = false;
       occurrences = data;
       $("cal-error").hidden = true;
       render();
     }).catch(function () {
       if (seq !== loadSeq) return;
+      loading = false;
+      render();
       $("cal-error").hidden = false;
     });
   }
@@ -116,6 +95,7 @@
     selected = day || clampDay(year, month, Number(selected.slice(8, 10)));
     cells = gridDays(year, month);
     occurrences = [];
+    loading = true;
     fillYears();
     $("month-select").value = String(month);
     render();
@@ -153,14 +133,15 @@
       }
       grid.appendChild(b);
     });
-    $("month-count").textContent = countLabel(inMonth, " this month");
+    $("month-count").textContent = loading ? "Loading..." : countLabel(inMonth, " this month");
     renderDay();
   }
 
   function renderDay() {
     var list = onDay(selected);
     $("day-title").textContent = dayTitle(selected);
-    $("day-count").textContent = countLabel(list.length);
+    $("day-count").textContent = loading ? "" : countLabel(list.length);
+    $("day-empty").textContent = loading ? "Loading..." : EMPTY_DAY;
     var ul = $("day-events");
     var keep = ul.contains(document.activeElement) ? document.activeElement.getAttribute("data-index") : null;
     ul.textContent = "";
@@ -413,8 +394,7 @@
     });
 
     setView(view.year, view.month, selected);
-    loadStatus();
-    setInterval(loadStatus, STATUS_MS);
+    Ui.status();
     connectEvents();
   }
 

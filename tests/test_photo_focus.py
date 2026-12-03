@@ -10,7 +10,7 @@ from PIL import Image
 
 from app import spotify
 from app.main import create_app
-from tests.chrome import api, api_at, needs_chrome
+from tests.chrome import api, api_at, needs_chrome, phone_overflow
 from tests.test_admin_logic import ADMIN_JS, needs_node
 from tests.test_now_playing_cover import _seed
 from tests.test_tv_spotify import _playing, _png
@@ -120,17 +120,22 @@ def test_admin_drag_frame_saves_focus(chrome, server):
     assert pos == f"{p['focus_x']}% {p['focus_y']}%"
     with api_at(server) as c:
         for n in range(7):
-            assert (
-                c.post("/api/collections", json={"name": f"Holiday photos {n}"}).status_code == 201
+            name = (
+                f"Holiday photos {n}"
+                if n
+                else "Holiday photos from the summer trip to the coast 2026"
             )
+            assert c.post("/api/collections", json={"name": name}).status_code == 201
+    chrome.touch(True, 5)
     chrome.size(320, 800)
     chrome.send("Page.navigate", {"url": f"{server}/admin/photos"})
     chrome.wait(
         "document.querySelectorAll('#tabs .tab').length === 10 && !!document.querySelector('#grid .tile-open')"
     )
-    assert chrome.eval("document.documentElement.scrollWidth <= window.innerWidth") is True
+    assert phone_overflow(chrome) == []
     chrome.eval("document.querySelector('#grid .tile-open').click()")
     chrome.wait("!document.getElementById('photo-dialog').hidden")
+    assert phone_overflow(chrome) == []
     rows = chrome.eval(
         "[...document.querySelectorAll('#photo-colls li')].filter(li => !li.hidden).length"
         " + ' ' + document.querySelector('#photo-colls + .show-all').textContent"
