@@ -355,6 +355,7 @@ def test_login_redirects_and_callback_saves_token(linked, fake, data_dir, monkey
     assert q["redirect_uri"] == redirect
     assert set(q["scope"].split()) == {
         "user-read-playback-state",
+        "user-read-currently-playing",
         "user-modify-playback-state",
         "playlist-read-private",
         "playlist-read-collaborative",

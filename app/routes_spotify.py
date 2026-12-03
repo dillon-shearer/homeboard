@@ -123,6 +123,11 @@ def now(request: Request, fresh: bool = False):
     return _call(spotify.now_playing, _data_dir(request))
 
 
+@router.get("/queue")
+def queue(request: Request):
+    return _call(spotify.queue, _data_dir(request))
+
+
 @router.get("/device")
 def speaker_device(request: Request):
     return _call(spotify.device, _data_dir(request))
