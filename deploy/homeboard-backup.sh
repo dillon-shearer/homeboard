@@ -20,4 +20,4 @@ chmod 644 "$TMP"
 mv -f "$TMP" "$DB_DIR/homeboard-$(date +%Y%m%d).db"
 ls -1t "$DB_DIR"/homeboard-*.db | tail -n +8 | xargs -r rm -f --
 
-rsync -a --delete "$DATA_DIR/photos" "$DATA_DIR/thumbs" "$PHOTOS_DIR/"
+rsync -a --delete --exclude '/homeboard.db' --exclude '/homeboard.db-*' "$DATA_DIR/" "$PHOTOS_DIR/"

@@ -18,7 +18,7 @@ start_if_stopped() {
 
 install -d -m 755 "$DIR"
 if [ "$(cat "$DIR/lib/.complete" 2>/dev/null)" != "$GLIBC_SHA256" ]; then
-    curl -fsSL -o "$TMP/libc6.deb" "$GLIBC_URL"
+    curl -fsSL --connect-timeout 20 --max-time 600 --retry 3 -o "$TMP/libc6.deb" "$GLIBC_URL"
     echo "$GLIBC_SHA256  $TMP/libc6.deb" | sha256sum -c --quiet -
     dpkg-deb -x "$TMP/libc6.deb" "$TMP/libc6"
     rm -rf "$DIR/lib.new" "$DIR/lib.old"
@@ -38,7 +38,7 @@ if [ "$(cat "$DIR/lib/.complete" 2>/dev/null)" != "$GLIBC_SHA256" ]; then
     rm -rf "$DIR/lib.old"
 fi
 
-curl -fsSL -o "$TMP/soloist.tar.gz" "$SOLOIST_URL"
+curl -fsSL --connect-timeout 20 --max-time 600 --retry 3 -o "$TMP/soloist.tar.gz" "$SOLOIST_URL"
 tar -xzf "$TMP/soloist.tar.gz" -C "$TMP" soloist
 patchelf --set-interpreter "$DIR/lib/ld-linux-aarch64.so.1" --set-rpath "$DIR/lib" "$TMP/soloist"
 VERSION="$("$TMP/soloist" --version)"

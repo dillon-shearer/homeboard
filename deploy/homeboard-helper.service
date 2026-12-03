@@ -2,6 +2,7 @@
 Description=Home Board helper for the speaker and reboot
 After=bluetooth.service network.target
 Wants=bluetooth.service
+StartLimitIntervalSec=0
 
 [Service]
 User=dillon
