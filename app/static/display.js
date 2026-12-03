@@ -958,14 +958,14 @@
     slideChannel(px, function () { setChannel(stop); });
   }
 
-  function inKioskScroller(el) {
-    const pane = el && el.closest ? el.closest(".cp-kiosk-pane") : null;
-    return !!pane && pane.scrollHeight > pane.clientHeight;
+  function inPanelScroller(el) {
+    const pane = el && el.closest ? el.closest(".cp-kiosk-pane, .cp-strip") : null;
+    return !!pane && (pane.scrollHeight > pane.clientHeight || pane.scrollWidth > pane.clientWidth);
   }
 
   function panelGrab(e) {
     if (!panelEl || e.target === sliderEl || !confirmEl.hidden) return false;
-    if (!kioskEl.hidden && inKioskScroller(e.target)) return false;
+    if (inPanelScroller(e.target)) return false;
     return panelOpen || !inScroller(e.target, function (el) {
       return el.ownerDocument.defaultView.getComputedStyle(el);
     });
@@ -1046,6 +1046,7 @@
     movePanel(-viewHeight());
     panelEl.hidden = false;
     if (shadeEl) shadeEl.hidden = false;
+    showCurrentIcon();
     loadNow();
   }
 
@@ -1082,11 +1083,27 @@
     });
   }
 
+  function isCurrent(stop) {
+    const s = state.settings;
+    if (stop.channel === "photos") return s.channel === "photos";
+    return s.channel === "screen" && s.screen_id === stop.screen_id;
+  }
+
+  function showCurrentIcon() {
+    const b = screensEl.querySelector(".cp-icon.on");
+    const li = b ? b.parentElement : null;
+    screensEl.scrollLeft = li ? Math.max(0, li.offsetLeft + li.offsetWidth - screensEl.clientWidth) : 0;
+  }
+
   function addIcon(svg, name, stop) {
     const li = document.createElement("li");
     const b = document.createElement("button");
     b.type = "button";
     b.className = "w95-icon cp-icon";
+    if (isCurrent(stop)) {
+      b.classList.add("on");
+      b.setAttribute("aria-current", "true");
+    }
     b.innerHTML = svg;
     const label = document.createElement("span");
     label.className = "w95-icon-label";

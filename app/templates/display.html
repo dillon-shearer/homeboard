@@ -41,24 +41,17 @@
 <div class="w95-body cp-body">
 <section class="w95-group cp-screens" aria-labelledby="cp-screens-title">
 <h2 id="cp-screens-title" class="w95-legend">Screens</h2>
-<ul id="cp-screens" class="w95-icons"></ul>
+<ul id="cp-screens" class="w95-icons cp-strip"></ul>
 </section>
-<section id="cp-photos" class="w95-group cp-photos" aria-labelledby="cp-photos-title" hidden>
-<h2 id="cp-photos-title" class="w95-legend">Photos</h2>
-<div class="cp-row">
-<button type="button" id="cp-photo-prev" class="w95-btn">Previous</button>
-<button type="button" id="cp-photo-pause" class="w95-btn">Pause</button>
-<button type="button" id="cp-photo-next" class="w95-btn">Next</button>
-<button type="button" id="cp-photo-hide" class="w95-btn">Hide this photo</button>
-</div>
-<div id="cp-photo-note" class="cp-photo-note" hidden></div>
-</section>
-<section id="cp-now" class="w95-group cp-now" aria-labelledby="cp-now-title" hidden>
-<h2 id="cp-now-title" class="w95-legend">Now playing</h2>
+<section class="w95-group cp-sound" aria-labelledby="cp-sound-title">
+<h2 id="cp-sound-title" class="w95-legend">Sound</h2>
+<div id="cp-now" class="cp-now" hidden>
 <div id="cp-now-line" class="cp-now-line"></div>
+<div class="cp-now-where">
 <div id="cp-now-info" class="cp-now-info" hidden></div>
-<div class="cp-row cp-now-buttons">
 <button type="button" id="cp-now-here" class="w95-btn" hidden>Play here</button>
+</div>
+<div class="cp-row cp-now-buttons">
 <button type="button" id="cp-now-prev" class="w95-btn" aria-label="Previous">Prev</button>
 <button type="button" id="cp-now-toggle" class="w95-btn">Play</button>
 <button type="button" id="cp-now-next" class="w95-btn">Next</button>
@@ -70,23 +63,30 @@
 <button type="button" id="cp-now-up" class="w95-btn cp-now-vol" aria-label="Volume up" disabled>+</button>
 <span id="cp-now-volume" class="cp-value">--%</span>
 </div>
-</section>
-<div class="cp-side">
-<section class="w95-group" aria-labelledby="cp-speaker-title">
-<h2 id="cp-speaker-title" class="w95-legend">Speaker</h2>
+</div>
 <div class="cp-row">
+<span id="cp-speaker-title" class="cp-label">Speaker</span>
 <button type="button" id="cp-speaker" class="cp-switch" role="switch" aria-checked="false" aria-labelledby="cp-speaker-title"><span class="cp-knob"></span></button>
-<span id="cp-speaker-state">...</span>
+<span id="cp-speaker-state" class="cp-speaker-state">...</span>
 </div>
 </section>
-<section class="w95-group" aria-labelledby="cp-brightness-title">
-<h2 id="cp-brightness-title" class="w95-legend">Brightness</h2>
+<section class="w95-group cp-picture" aria-labelledby="cp-picture-title">
+<h2 id="cp-picture-title" class="w95-legend">Picture</h2>
 <div class="cp-row">
-<input id="cp-brightness" class="cp-slider" type="range" min="10" max="100" step="1" aria-labelledby="cp-brightness-title">
+<input id="cp-brightness" class="cp-slider" type="range" min="10" max="100" step="1" aria-label="Brightness">
 <span id="cp-brightness-value" class="cp-value"></span>
 </div>
+<div id="cp-photos" class="cp-photos" hidden>
+<div class="cp-photo-btns">
+<button type="button" id="cp-photo-prev" class="w95-btn">Previous</button>
+<button type="button" id="cp-photo-pause" class="w95-btn">Pause</button>
+<button type="button" id="cp-photo-next" class="w95-btn">Next</button>
+<button type="button" id="cp-photo-hide" class="w95-btn">Hide this photo</button>
+</div>
+<div id="cp-photo-note" class="cp-photo-note" hidden></div>
+</div>
 </section>
-<section class="w95-group" aria-labelledby="cp-board-title">
+<section class="w95-group cp-board" aria-labelledby="cp-board-title">
 <h2 id="cp-board-title" class="w95-legend">Board</h2>
 <div class="cp-row">
 <button type="button" id="cp-restart" class="w95-btn">Restart board</button>
@@ -95,7 +95,6 @@
 <button type="button" id="cp-settings" class="w95-btn">Settings...</button>
 </div>
 </section>
-</div>
 </div>
 <div id="cp-confirm" class="cp-modal" hidden>
 <div class="w95-window dialog cp-dialog" role="alertdialog" aria-labelledby="cp-confirm-title" aria-describedby="cp-confirm-text">

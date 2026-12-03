@@ -114,6 +114,8 @@ def _load(chrome, server):
 @needs_chrome
 def test_control_panel_screens_speaker_and_brightness(chrome, server, helper):
     extra = api.post(f"{server}/api/screens", json={"name": "Kitchen"}).json()
+    for n in range(8 - len(api.get(f"{server}/api/screens").json())):
+        api.post(f"{server}/api/screens", json={"name": f"Room {n}"})
     names = [s["name"] for s in api.get(f"{server}/api/screens").json()]
     _load(chrome, server)
     _swipe(chrome, 500, [300, 310, 330, 340])
@@ -140,6 +142,21 @@ def test_control_panel_screens_speaker_and_brightness(chrome, server, helper):
         "[...document.querySelectorAll('#cp-screens .cp-icon')].map(b => b.textContent)"
     )
     title = chrome.eval("document.getElementById('cp-title').textContent")
+
+    strip = chrome.eval(
+        "(r => ({y: r.top + r.height / 2, left: r.left, right: r.right}))"
+        "(document.getElementById('cp-screens').getBoundingClientRect())"
+    )
+    _touch(chrome, "touchStart", [{"x": strip["right"] - 60, "y": strip["y"]}])
+    for x in range(int(strip["right"]) - 100, int(strip["left"]) + 100, -40):
+        _touch(chrome, "touchMove", [{"x": x, "y": strip["y"]}])
+        time.sleep(0.02)
+    _touch(chrome, "touchEnd", [])
+    chrome.wait("document.getElementById('cp-screens').scrollLeft > 0")
+    time.sleep(0.4)
+    strip_open = chrome.eval(OPEN)
+    strip_channel = api.get(f"{server}/api/settings").json()["channel"]
+    strip_sent = [s for s in _sent(chrome) if "channel" in (s.get("body") or {})]
 
     chrome.wait("document.getElementById('cp-speaker-state').textContent === 'Off'")
     chrome.eval("document.getElementById('cp-speaker').click()")
@@ -173,6 +190,7 @@ def test_control_panel_screens_speaker_and_brightness(chrome, server, helper):
     errors = chrome.eval("window.__errors")
 
     assert sideways_hidden is True
+    assert strip_open is True and strip_channel == "photos" and strip_sent == []
     assert 0.2 <= half_shade <= 0.4
     assert shade["hidden"] is False and shade["opacity"] == "0.6"
     assert shade["box"] == [0, 0, shade["vw"], shade["vh"]]
