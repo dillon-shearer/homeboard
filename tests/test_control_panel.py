@@ -335,6 +335,14 @@ def test_control_panel_photo_controls(chrome, server, helper):
     screen = api.get(f"{server}/api/screens").json()[0]["id"]
     api.put(f"{server}/api/settings", json={"channel": "screen", "screen_id": screen})
     chrome.wait("document.getElementById('cp-photos').hidden")
+
+    api.put(f"{server}/api/settings", json={"channel": "photos"})
+    chrome.wait("!document.getElementById('cp-photos').hidden")
+    for photo_id in ids:
+        api.delete(f"{server}/api/photos/{photo_id}")
+    chrome.wait(
+        "[...document.querySelectorAll('#cp-photos button')].filter(b => b.disabled).length === 4"
+    )
     errors = chrome.eval("window.__errors")
 
     assert shown is True
