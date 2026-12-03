@@ -163,3 +163,17 @@ def test_photo_in_no_collection_gets_badge():
 def test_reorder_in_a_collection_keeps_other_photos_in_place():
     r = _node("console.log(JSON.stringify(A.mergeOrder([1, 2, 3, 4, 5], [4, 2, 9])))")
     assert r == [1, 4, 3, 2, 5]
+
+
+@needs_node
+def test_taken_collection_name_gets_its_own_message():
+    r = _node(
+        """
+        console.log(JSON.stringify([
+          A.nameError(422, "name already used", "no"),
+          A.nameError(422, "name required", "no"),
+          A.nameError(500, undefined, "no"),
+        ]));
+        """
+    )
+    assert r == ["That name is already used.", "no", "no"]
