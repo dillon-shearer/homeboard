@@ -303,7 +303,7 @@ def test_setup_guide_has_spotify_steps():
     assert "## Part 8: Play music through the soundbar" in text
     assert "install.sh --pair-speaker" in text
     assert "https://developer.spotify.com/dashboard" in text
-    assert "https://homeboard.datawithdillon.com/api/spotify/callback" in text
+    assert "https://homeboard.example.com/api/spotify/callback" in text
     assert "sudo bash /opt/homeboard/deploy/install.sh --spotify" in text
     assert "--new-spotify" in text
 

@@ -128,7 +128,7 @@ def test_loopback_client_still_counts_as_display(tmp_path, monkeypatch, host, lo
 def test_setup_guide_explains_domain_dns_and_token():
     text = read(DEPLOY / "PI_SETUP.md")
     assert "## Part 6: Secure address for phones (https)" in text
-    assert "--host homeboard.datawithdillon.com --dns cloudflare" in text
+    assert "--host homeboard.example.com --dns cloudflare" in text
     assert "DNS only" in text
     assert "/etc/homeboard/dns-credentials.ini" in text
     assert "sudo certbot renew --dry-run" in text

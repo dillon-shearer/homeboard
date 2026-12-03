@@ -19,7 +19,7 @@ spec = importlib.util.spec_from_file_location("helperd_volume", HELPERD)
 helperd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(helperd)
 
-MAC = "50:FD:D5:0D:1C:1E"
+MAC = "12:34:56:78:9A:BC"
 DUMP = [
     {"id": 67, "info": {"props": {"media.class": "Audio/Sink", "node.name": "alsa_output.x"}}},
     {"id": 40, "info": {"props": {"media.class": "Audio/Device", "api.bluez5.address": MAC}}},

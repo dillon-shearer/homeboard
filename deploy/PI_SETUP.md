@@ -128,26 +128,26 @@ Things that also run by themselves:
 
 ## Part 6: Secure address for phones (https)
 
-Chrome on Android can refuse plain `http` addresses. To fix that, the board gets a real address on your domain, `homeboard.datawithdillon.com`, with a free certificate from Let's Encrypt. The phone then opens `https://homeboard.datawithdillon.com/admin` with the lock icon and no warning. The monitor does not need any of this: it keeps showing the slideshow even with no internet.
+Chrome on Android can refuse plain `http` addresses. To fix that, the board gets a real address on your domain, `homeboard.example.com`, with a free certificate from Let's Encrypt. The phone then opens `https://homeboard.example.com/admin` with the lock icon and no warning. This guide writes `example.com` for the domain: put your own domain in its place everywhere below. The monitor does not need any of this: it keeps showing the slideshow even with no internet.
 
 Words used here:
 
-- **Domain**: the name you bought, `datawithdillon.com`. It stays registered at GoDaddy.
-- **DNS**: the internet's phone book. It turns `homeboard.datawithdillon.com` into the Pi's number.
+- **Domain**: the name you bought, `example.com`. It stays registered at GoDaddy.
+- **DNS**: the internet's phone book. It turns `homeboard.example.com` into the Pi's number.
 - **DNS provider**: the company that runs the phone book for your domain. Today that is GoDaddy. In step 21 you move only this part to Cloudflare, which is free. GoDaddy does not let small accounts use its DNS API, and the Pi needs that API to renew the certificate by itself.
 - **Nameservers**: two addresses at GoDaddy that say which company runs your DNS.
 - **API token**: a password that lets the Pi add one temporary entry to your DNS, to prove you own the domain. Let's Encrypt checks it every 2 to 3 months.
 
-20. Give the Pi a fixed number on your Wi-Fi. Log in to your router's admin page (often printed on a sticker on the router) and find **DHCP reservation**, **Address reservation** or **Static lease**. Pick `homeboard` from the list and reserve the number it has now. On the Pi, `hostname -I` shows that number; the first one, like `192.168.1.50`, is the one you want. On an AT&T router, open `http://192.168.1.254`, go to **Home Network** > **IP Allocation**, and use the access code printed on the router's sticker. If you skip this, the router may give the Pi a new number later and the phone address stops working.
+20. Give the Pi a fixed number on your Wi-Fi. Log in to your router's admin page (often printed on a sticker on the router) and find **DHCP reservation**, **Address reservation** or **Static lease**. Pick `homeboard` from the list and reserve the number it has now. On the Pi, `hostname -I` shows that number; the first one, like `192.168.1.77`, is the one you want. On an AT&T router, open `http://192.168.1.254`, go to **Home Network** > **IP Allocation**, and use the access code printed on the router's sticker. If you skip this, the router may give the Pi a new number later and the phone address stops working.
 
 21. Move the domain's DNS to Cloudflare. Your website and email keep working; Cloudflare copies their records first.
     1. Make a free account at https://dash.cloudflare.com/sign-up.
-    2. Click **Add a domain** (or **Add site**), type `datawithdillon.com`, and choose to scan for existing DNS records. Pick the **Free** plan.
-    3. Cloudflare shows the records it found. Open GoDaddy in another tab: **My Products** > `datawithdillon.com` > **DNS**. Check every record in GoDaddy's list is also in Cloudflare's list (same type, name and value). Add any that are missing in Cloudflare. Records for email (type `MX`, and `TXT` records that start with `v=spf1`) matter most.
-    4. Cloudflare then shows two nameservers, like `ada.ns.cloudflare.com` and `bob.ns.cloudflare.com`. In GoDaddy, go to `datawithdillon.com` > **DNS** > **Nameservers** > **Change Nameservers** > **I'll use my own nameservers**, and enter the two Cloudflare names. Save. If GoDaddy shows **DNSSEC** turned on, turn it off first.
+    2. Click **Add a domain** (or **Add site**), type `example.com`, and choose to scan for existing DNS records. Pick the **Free** plan.
+    3. Cloudflare shows the records it found. Open GoDaddy in another tab: **My Products** > `example.com` > **DNS**. Check every record in GoDaddy's list is also in Cloudflare's list (same type, name and value). Add any that are missing in Cloudflare. Records for email (type `MX`, and `TXT` records that start with `v=spf1`) matter most.
+    4. Cloudflare then shows two nameservers, like `ada.ns.cloudflare.com` and `bob.ns.cloudflare.com`. In GoDaddy, go to `example.com` > **DNS** > **Nameservers** > **Change Nameservers** > **I'll use my own nameservers**, and enter the two Cloudflare names. Save. If GoDaddy shows **DNSSEC** turned on, turn it off first.
     5. Back in Cloudflare, click **Check nameservers**. It can take from a few minutes to a few hours. Cloudflare emails you when the domain is **Active**. Wait for that before step 24.
 
-22. Add the board's address. In Cloudflare, open `datawithdillon.com` > **DNS** > **Records** > **Add record**:
+22. Add the board's address. In Cloudflare, open `example.com` > **DNS** > **Records** > **Add record**:
     - **Type**: `A`
     - **Name**: `homeboard`
     - **IPv4 address**: the Pi's number from step 20
@@ -155,14 +155,14 @@ Words used here:
 
     Save it. Anyone can see this record, but the number only works inside your home, so that is fine.
 
-23. Make the API token. Open https://dash.cloudflare.com/profile/api-tokens and click **Create Token**. Next to **Edit zone DNS**, click **Use template**. Under **Zone Resources**, pick `datawithdillon.com`. Click **Continue to summary** > **Create Token**. Copy the token it shows. It is shown only once.
+23. Make the API token. Open https://dash.cloudflare.com/profile/api-tokens and click **Create Token**. Next to **Edit zone DNS**, click **Use template**. Under **Zone Resources**, pick `example.com`. Click **Continue to summary** > **Create Token**. Copy the token it shows. It is shown only once.
 
     Keep the token secret. Do not put it in an email, a chat, or a file on your PC. It goes only into the Pi in the next step.
 
 24. Connect with `ssh dillon@homeboard.local` and run the installer with the address and your email (Let's Encrypt emails you only if something is wrong with the certificate):
 
     ```
-    sudo bash /opt/homeboard/deploy/install.sh --host homeboard.datawithdillon.com --dns cloudflare --email you@example.com
+    sudo bash /opt/homeboard/deploy/install.sh --host homeboard.example.com --dns cloudflare --email you@example.com
     ```
 
     Put your own email in place of `you@example.com`. When it asks `Paste the DNS API token`, paste the token and press Enter. Nothing shows while you paste; that is normal. Getting the certificate takes about a minute. The installer saves the token in `/etc/homeboard/dns-credentials.ini`, which only the administrator (root) can read. It is never sent anywhere except to Cloudflare and it is not in the Home Board code.
@@ -173,7 +173,7 @@ Words used here:
     1. **Private DNS**: Settings > **Network & internet** (Samsung: **Connections** > **More connection settings**) > **Private DNS** > **Private DNS provider hostname**, type `one.one.one.one` (the word "one", four times, with dots), and tap **Save**. AT&T routers hide any name that points inside your home, and this cannot be turned off on the router. This makes the phone ask Cloudflare instead.
     2. **Nearby devices for Chrome**: Settings > **Apps** > **Chrome** > **Permissions** > **Nearby devices** > **Allow**. Newer Android blocks apps from reaching devices on your Wi-Fi without it; Chrome then shows `ERR_TOO_MANY_RETRIES` and the Pi never sees the phone. Close Chrome fully (swipe it away in recent apps) after changing it.
 
-    On your phone, on the home Wi-Fi, open `https://homeboard.datawithdillon.com/admin`. It should open with the lock icon and no warning. Add it to your home screen if you like. The old `http://` addresses now send the phone to the `https` one.
+    On your phone, on the home Wi-Fi, open `https://homeboard.example.com/admin`. It should open with the lock icon and no warning. Add it to your home screen if you like. The old `http://` addresses now send the phone to the `https` one.
 
 26. Check that renewal works. Certificates last 90 days. The Pi renews by itself twice a day when the certificate is close to running out, then reloads the web server. To test it without changing anything:
 
@@ -197,25 +197,25 @@ sudo bash /opt/homeboard/deploy/install.sh --new-token
 
 ## Part 7: Use the board away from home (tunnel and password)
 
-This lets you and anyone you give the password to open the board from anywhere, on mobile data too, at `https://board.datawithdillon.com/admin`. No VPN and no app on the phone. Nothing is opened on your router: the Pi calls out to Cloudflare, and Cloudflare passes visits back down that line. This line is called a **tunnel**.
+This lets you and anyone you give the password to open the board from anywhere, on mobile data too, at `https://board.example.com/admin`. No VPN and no app on the phone. Nothing is opened on your router: the Pi calls out to Cloudflare, and Cloudflare passes visits back down that line. This line is called a **tunnel**.
 
-Everything that comes through the tunnel needs one shared password first. A phone types it once and then stays signed in for a year, even after closing Chrome. At home, `https://homeboard.datawithdillon.com/admin` keeps working with no password, and the monitor keeps showing the slideshow with no internet at all.
+Everything that comes through the tunnel needs one shared password first. A phone types it once and then stays signed in for a year, even after closing Chrome. At home, `https://homeboard.example.com/admin` keeps working with no password, and the monitor keeps showing the slideshow with no internet at all.
 
 Words used here:
 
 - **Tunnel**: the line from the Pi out to Cloudflare. It is made in Cloudflare's **Zero Trust** dashboard, which is free.
 - **Tunnel token**: a long secret that lets the Pi open the tunnel. Anyone with it could connect a computer as your board, so keep it secret like the DNS token.
-- **Board password**: the one password you and your girlfriend type on the phone. Pick something long that you both can remember. The Pi keeps only a scrambled copy (a hash), never the password itself.
+- **Board password**: the one password everyone in the house types on the phone. Pick something long that is easy to remember. The Pi keeps only a scrambled copy (a hash), never the password itself.
 
 27. Make the tunnel in Cloudflare.
-    1. Open https://one.dash.cloudflare.com/ and log in with your Cloudflare account. If it asks you to pick an account, pick the one that has `datawithdillon.com`.
-    2. The first time, Cloudflare asks for a **team name**. Type anything, for example `datawithdillon`. Then pick the **Free** plan. It may ask for a card; the Free plan costs $0.
+    1. Open https://one.dash.cloudflare.com/ and log in with your Cloudflare account. If it asks you to pick an account, pick the one that has `example.com`.
+    2. The first time, Cloudflare asks for a **team name**. Type anything, for example `homeboard`. Then pick the **Free** plan. It may ask for a card; the Free plan costs $0.
     3. In the menu on the left, click **Networks**, then **Tunnels** (some accounts show **Networks** > **Connectors** > **Cloudflare Tunnels**). Click **Create a tunnel**.
     4. Pick **Cloudflared** and click **Next**. Name it `homeboard` and click **Save tunnel**.
     5. Cloudflare shows install commands. Click **Debian**, then click the copy button next to the box that starts with `sudo cloudflared service install`. That box holds the tunnel token. Paste it into a new Notepad file for a moment (press the Windows key, type `Notepad`, press Enter, then Ctrl+V). Do not run that command on the Pi; the installer below sets it up the Home Board way. Click **Next**.
     6. On the **Route traffic** page (or the **Public Hostnames** tab), fill in:
        - **Subdomain**: `board`
-       - **Domain**: `datawithdillon.com`
+       - **Domain**: `example.com`
        - **Path**: leave empty
        - **Service Type**: `HTTP`
        - **URL**: `127.0.0.1:8081`
@@ -238,7 +238,7 @@ Words used here:
 
     It is done when the last line says `Install finished. reboot now: sudo reboot`. Run `sudo reboot`.
 
-29. Check it from the phone. Turn Wi-Fi off so the phone uses mobile data. In Chrome open `https://board.datawithdillon.com/admin`. You should see the lock icon and a page that asks for the password. Type it and tap **Open**. The admin page opens. Close Chrome fully (swipe it away), open it again and go to the same address: it opens with no password.
+29. Check it from the phone. Turn Wi-Fi off so the phone uses mobile data. In Chrome open `https://board.example.com/admin`. You should see the lock icon and a page that asks for the password. Type it and tap **Open**. The admin page opens. Close Chrome fully (swipe it away), open it again and go to the same address: it opens with no password.
 
     Type the address with `https://`. Uploading photos works the same as at home.
 
@@ -316,8 +316,8 @@ This links the board to your Spotify account, so you can play music on the sound
 
 35. Click **Create app** and fill it in:
     - **App name**: `Home Board`. **App description**: anything.
-    - **Website** is optional: leave it empty, or type `https://homeboard.datawithdillon.com`.
-    - **Redirect URIs**: type exactly `https://homeboard.datawithdillon.com/api/spotify/callback`, with no `/` at the end, and click **Add**.
+    - **Website** is optional: leave it empty, or type `https://homeboard.example.com`.
+    - **Redirect URIs**: type exactly `https://homeboard.example.com/api/spotify/callback`, with no `/` at the end, and click **Add**.
     - Under **Which API/SDKs are you planning to use?** tick only **Web API**. Leave Web Playback SDK, Android, iOS and the others unticked.
     - Tick the terms box and click **Save**.
 
@@ -481,7 +481,7 @@ Older versions kept full `.tar.gz` backups in `/var/backups`. After the update t
 
 1. Wait 3 minutes after power on and try again.
 2. Check your PC is on the same Wi-Fi as the Pi.
-3. Look at the monitor. If it shows `homeboard login:` the Pi is running. Check your router's device list for `homeboard` and use the number it shows (for example `ssh dillon@192.168.1.50`).
+3. Look at the monitor. If it shows `homeboard login:` the Pi is running. Check your router's device list for `homeboard` and use the number it shows (for example `ssh dillon@192.168.1.77`).
 4. If the Pi never shows up on the router, the Wi-Fi name or password may be wrong. Write the SD card again (Part 2) and check the wireless LAN settings.
 
 ### The phone cannot open homeboard.local
@@ -490,13 +490,13 @@ Some phones do not understand `.local` names. Use the Pi's number instead. On th
 
 ### Android Chrome shows ERR_TOO_MANY_RETRIES or cannot reach the site
 
-Chrome on the phone may refuse plain `http` addresses (for example with **Always use secure connections** turned on in Settings > Privacy and security). Then it does not open `http://homeboard.local/` or the Pi's number, and the Pi never sees the request. Set up the secure address in Part 6 and use `https://homeboard.datawithdillon.com/admin`. If the https address shows the same error, give Chrome the **Nearby devices** permission (step 25).
+Chrome on the phone may refuse plain `http` addresses (for example with **Always use secure connections** turned on in Settings > Privacy and security). Then it does not open `http://homeboard.local/` or the Pi's number, and the Pi never sees the request. Set up the secure address in Part 6 and use `https://homeboard.example.com/admin`. If the https address shows the same error, give Chrome the **Nearby devices** permission (step 25).
 
 ### The https address does not open on the phone
 
 1. Check the phone is on the home Wi-Fi, not mobile data. The address points to a number that only works at home.
-2. On your PC, run `nslookup homeboard.datawithdillon.com`. It should show the Pi's number. If it shows nothing, check the DNS record from step 22. If it shows other numbers on Cloudflare, the cloud is still orange; make it grey (**DNS only**).
-3. If `nslookup homeboard.datawithdillon.com 1.1.1.1` shows the Pi's number but plain `nslookup homeboard.datawithdillon.com` does not, your router blocks names that point inside your home (often called **DNS rebinding protection**). Allow your domain in the router's settings, or set the phone's **Private DNS** to `one.one.one.one` (step 25). AT&T routers have no setting for this, so use Private DNS.
+2. On your PC, run `nslookup homeboard.example.com`. It should show the Pi's number. If it shows nothing, check the DNS record from step 22. If it shows other numbers on Cloudflare, the cloud is still orange; make it grey (**DNS only**).
+3. If `nslookup homeboard.example.com 1.1.1.1` shows the Pi's number but plain `nslookup homeboard.example.com` does not, your router blocks names that point inside your home (often called **DNS rebinding protection**). Allow your domain in the router's settings, or set the phone's **Private DNS** to `one.one.one.one` (step 25). AT&T routers have no setting for this, so use Private DNS.
 4. Check the Pi's number has not changed: run `hostname -I` on the Pi and compare with the DNS record. If it changed, fix the record and set up the reservation in step 20.
 5. Check Chrome has the **Nearby devices** permission (step 25).
 6. Check the web server: `systemctl status nginx` should say `active (running)`. If not, `journalctl -u nginx -n 50` shows why.
@@ -504,7 +504,7 @@ Chrome on the phone may refuse plain `http` addresses (for example with **Always
 ### The tunnel address does not open away from home
 
 1. In Cloudflare, open https://one.dash.cloudflare.com/ > **Networks** > **Tunnels**. If `homeboard` is not **Healthy**, check the Pi has internet and run `systemctl status homeboard-tunnel`. `journalctl -u homeboard-tunnel -n 50` shows why it stopped.
-2. Click `homeboard` > **Public Hostname** (or **Published application routes**). The `board.datawithdillon.com` line must point to `http://127.0.0.1:8081`.
+2. Click `homeboard` > **Public Hostname** (or **Published application routes**). The `board.example.com` line must point to `http://127.0.0.1:8081`.
 3. If the password page says `No password is set on the board yet`, run `sudo bash /opt/homeboard/deploy/install.sh --new-password`.
 4. If it says `Too many wrong tries`, wait 15 minutes and try again.
 5. If the phone keeps going back to the password page after the right password, check the address starts with `https://`.
@@ -593,4 +593,4 @@ The Pi 4B uses one antenna for both Wi-Fi and Bluetooth, so busy Wi-Fi can break
 
 - `Spotify is not set up on the Pi yet`: run `sudo bash /opt/homeboard/deploy/install.sh --spotify` (Part 9, step 37).
 - `Not linked`: tap **Sign in to Spotify** again.
-- The sign-in page shows `INVALID_CLIENT: Invalid redirect URI`: the redirect URI in the Spotify developer dashboard must be exactly `https://homeboard.datawithdillon.com/api/spotify/callback` (Part 9, step 35).
+- The sign-in page shows `INVALID_CLIENT: Invalid redirect URI`: the redirect URI in the Spotify developer dashboard must be exactly `https://homeboard.example.com/api/spotify/callback` (Part 9, step 35).
