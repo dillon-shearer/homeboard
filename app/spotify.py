@@ -2,6 +2,7 @@ import base64
 import json
 import logging
 import os
+import random
 import secrets
 import ssl
 import threading
@@ -38,6 +39,10 @@ RESTART_EVERY_S = 300
 RESTART_TIMEOUT_S = 20
 REPEAT_MODES = {"off": "off", "context": "all", "track": "one"}
 QUEUE_SCOPE = "user-read-currently-playing"
+HANDOVER_MAX = 100
+HANDOVER_GRACE_S = 5
+PLAYLIST_PAGES = 20
+OUT_OF_DATE = "The queue changed. Refresh and try again."
 
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
@@ -53,6 +58,8 @@ _limit: dict = {}
 _device: dict = {}
 _restart: dict = {}
 _restart_lock = threading.Lock()
+_order: dict = {"o": None}
+_order_lock = threading.RLock()
 
 
 class NotLinked(Exception):
@@ -163,6 +170,7 @@ def forget(data_dir=None) -> None:
     with _now_lock:
         _now.clear()
         _active.clear()
+    drop_order()
 
 
 def clear_now() -> None:
@@ -474,14 +482,17 @@ def _shape(data) -> dict:
 
 
 def now_playing(data_dir, fresh=False) -> dict:
+    read = False
     with _now_lock:
         if not fresh and _now.get("data") is not None and _clock() - _now["at"] < NOW_EVERY_S:
-            return _now["data"]
+            return _with_order(_now["data"])
         _now["at"] = _clock()
         try:
-            _now["data"] = _shape(api(data_dir, "GET", "/me/player"))
+            raw = api(data_dir, "GET", "/me/player")
+            _now["data"] = _shape(raw)
             _now["ok"] = time.time()
             _active["on_board"] = _now["data"]["on_board"]
+            read = True
         except (OSError, SpotifyError) as e:
             log.warning("spotify now playing failed: %s", e)
             last = _now.get("data") or _empty()
@@ -492,7 +503,10 @@ def now_playing(data_dir, fresh=False) -> dict:
                 "retry_s": int(limited_for()) + 1 if limited_for() else None,
                 "updated": _now.get("ok"),
             }
-        return _now["data"]
+        out = _now["data"]
+    if read:
+        _follow(data_dir, raw)
+    return _with_order(out)
 
 
 def _reason(error) -> str:
@@ -522,14 +536,14 @@ def _seen(now) -> tuple:
 
 
 def seen_now() -> tuple:
-    return _seen(_now.get("data"))
+    return _seen(_with_order(_now.get("data")))
 
 
 def settle(data_dir, publish, last=None) -> None:
     delays = tuple(SETTLE_S)
     if last is None:
         with _now_lock:
-            last = _seen(_now.get("data"))
+            last = _seen(_with_order(_now.get("data")))
     with _settle_cv:
         start = time.monotonic()
         _settle["job"] = (
@@ -603,6 +617,9 @@ def _queue_item(item) -> dict | None:
 
 def queue(data_dir) -> dict:
     access_token(data_dir)
+    with _order_lock:
+        if _order["o"] is not None:
+            return _order_out(_order["o"])
     scope = _token.get("scope")
     if isinstance(scope, str) and QUEUE_SCOPE not in scope.split():
         return {"linked": True, "needs_signin": True, "songs": []}
@@ -648,6 +665,7 @@ def playlists(data_dir) -> list[dict]:
 
 
 def play_playlist(data_dir, playlist_id: str) -> dict:
+    drop_order()
     board = _board(data_dir)
     if not board.get("is_active"):
         api(data_dir, "PUT", "/me/player", {"device_ids": [board["id"]], "play": False})
@@ -658,3 +676,213 @@ def play_playlist(data_dir, playlist_id: str) -> dict:
         {"context_uri": f"spotify:playlist:{playlist_id}"},
         {"device_id": board["id"]},
     )
+
+
+def drop_order() -> None:
+    with _order_lock:
+        _order["o"] = None
+
+
+def _with_order(data):
+    o = _order["o"]
+    if not o or not o["playlist"] or not isinstance(data, dict):
+        return data
+    if data.get("playlist") is not None or not data.get("track"):
+        return data
+    return {**data, "playlist": dict(o["playlist"])}
+
+
+def _order_out(o) -> dict:
+    return {"linked": True, "now": o["now"], "songs": list(o["songs"]), "edited": True}
+
+
+def _bare(song) -> dict:
+    return {k: v for k, v in song.items() if k != "duration_ms"}
+
+
+def _copy(o) -> dict:
+    return {**o, "songs": list(o["songs"]), "spotify": list(o["spotify"])}
+
+
+def _board_id(raw) -> str | None:
+    device = (raw or {}).get("device") or {}
+    return device.get("id") if device.get("name") == DEVICE_NAME else None
+
+
+def _fresh_order(data_dir) -> dict:
+    q = queue(data_dir)
+    if q.get("needs_signin"):
+        return q
+    if q.get("now") is None:
+        raise SpotifyError(409, "Nothing is playing.")
+    raw = api(data_dir, "GET", "/me/player") or {}
+    return {
+        "now": q["now"],
+        "songs": list(q["songs"]),
+        "spotify": [s["uri"] for s in q["songs"]],
+        "playlist": _playlist(raw.get("context")),
+        "shuffle": bool(raw.get("shuffle_state")),
+        "device": _board_id(raw),
+        "full": False,
+        "undo": None,
+        "grace": 0.0,
+    }
+
+
+def _check(o, uri, index) -> None:
+    songs = o["songs"]
+    if not (0 <= index < len(songs) and songs[index]["uri"] == uri):
+        raise SpotifyError(409, OUT_OF_DATE)
+
+
+def _change(data_dir, edit) -> dict:
+    with _order_lock:
+        o = _copy(_order["o"]) if _order["o"] is not None else _fresh_order(data_dir)
+        if o.get("needs_signin"):
+            return o
+        edit(o)
+        _order["o"] = o
+        return _order_out(o)
+
+
+def move(data_dir, uri: str, start: int, to: int) -> dict:
+    def edit(o):
+        _check(o, uri, start)
+        if not 0 <= to < len(o["songs"]):
+            raise SpotifyError(409, OUT_OF_DATE)
+        o["songs"].insert(to, o["songs"].pop(start))
+        o["undo"] = None
+
+    return _change(data_dir, edit)
+
+
+def remove(data_dir, uri: str, index: int) -> dict:
+    def edit(o):
+        _check(o, uri, index)
+        o["undo"] = (index, o["songs"].pop(index))
+
+    return _change(data_dir, edit)
+
+
+def undo(data_dir) -> dict:
+    def edit(o):
+        if not o["undo"]:
+            raise SpotifyError(409, "Nothing to undo.")
+        index, song = o["undo"]
+        o["songs"].insert(min(index, len(o["songs"])), song)
+        o["undo"] = None
+
+    with _order_lock:
+        if _order["o"] is None:
+            raise SpotifyError(409, "Nothing to undo.")
+        return _change(data_dir, edit)
+
+
+def jump(data_dir, uri: str, index: int) -> dict:
+    def edit(o):
+        _check(o, uri, index)
+        _hand_over(data_dir, o, index)
+
+    return _change(data_dir, edit)
+
+
+def _playlist_rest(data_dir, o, songs) -> list[dict]:
+    have = {o["now"]["uri"], *(s["uri"] for s in songs)}
+    found = []
+    url = f"/playlists/{o['playlist']['id']}/tracks"
+    query = {"limit": 100}
+    pages = 0
+    while url and pages < PLAYLIST_PAGES:
+        data = api(data_dir, "GET", url, query=query) or {}
+        for entry in data.get("items") or []:
+            entry = entry or {}
+            song = _queue_item(entry.get("track") or entry.get("item"))
+            uri = (song or {}).get("uri")
+            if uri and not uri.startswith("spotify:local:"):
+                found.append(song)
+        url, query = data.get("next"), None
+        pages += 1
+    if not o["shuffle"]:
+        last = max((i for i, s in enumerate(found) if s["uri"] in have), default=-1)
+        found = found[last + 1 :]
+    rest, seen = [], set(have)
+    for song in found:
+        if song["uri"] not in seen:
+            seen.add(song["uri"])
+            rest.append(song)
+    if o["shuffle"]:
+        random.shuffle(rest)
+    return rest
+
+
+def _hand_over(data_dir, o, index) -> None:
+    songs = o["songs"][index:]
+    if o["playlist"] and not o["full"]:
+        songs += _playlist_rest(data_dir, o, songs)
+    songs = songs[:HANDOVER_MAX]
+    query = {"device_id": o["device"]} if o["device"] else None
+    if o["shuffle"]:
+        control(data_dir, "PUT", "/me/player/shuffle", None, {**(query or {}), "state": "false"})
+    control(data_dir, "PUT", "/me/player/play", {"uris": [s["uri"] for s in songs]}, query)
+    o.update(
+        now=_bare(songs[0]),
+        songs=songs[1:],
+        spotify=[s["uri"] for s in songs[1:]],
+        shuffle=False,
+        full=True,
+        undo=None,
+        grace=_clock() + HANDOVER_GRACE_S,
+    )
+
+
+def order_next() -> bool:
+    o = _order["o"]
+    if not o or not o["songs"]:
+        return False
+    return o["songs"][0]["uri"] != (o["spotify"][0] if o["spotify"] else None)
+
+
+def next_in_order(data_dir) -> dict:
+    with _order_lock:
+        if order_next():
+            o = _copy(_order["o"])
+            _hand_over(data_dir, o, 0)
+            _order["o"] = o
+            return {"linked": True, "ok": True}
+    return control(data_dir, "POST", "/me/player/next")
+
+
+def _follow(data_dir, raw) -> None:
+    if _order["o"] is None:
+        return
+    with _order_lock:
+        o = _order["o"]
+        if o is None or _clock() < o["grace"]:
+            return
+        item = (raw or {}).get("item") or {}
+        uri = item.get("uri")
+        if uri is None or bool(raw.get("shuffle_state")) != o["shuffle"]:
+            _order["o"] = None
+            return
+        o["device"] = _board_id(raw)
+        if uri == o["now"]["uri"]:
+            return
+        mine = o["songs"][0]["uri"] if o["songs"] else None
+        own = o["spotify"][0] if o["spotify"] else None
+        if mine is None or uri not in (mine, own):
+            _order["o"] = None
+            return
+        o = _copy(o)
+        if mine == own:
+            o["now"] = _bare(o["songs"].pop(0))
+            o["spotify"].pop(0)
+            o["undo"] = None
+            _order["o"] = o
+            return
+        try:
+            _hand_over(data_dir, o, 0)
+        except (OSError, SpotifyError, NotLinked) as e:
+            log.warning("spotify queue handover failed: %s", e)
+            _order["o"] = None
+            return
+        _order["o"] = o
