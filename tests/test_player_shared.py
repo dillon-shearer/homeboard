@@ -72,7 +72,7 @@ def test_surfaces_keep_no_private_copy_of_the_shared_code():
         src = (STATIC / name).read_text(encoding="utf-8")
         assert "new EventSource" not in src, name
         assert not re.search(
-            r"function (getJSON|fetchJson|send|holdStep|volumeStep|freshVolume|repeatNext|seekMs)\(",
+            r"function (getJSON|fetchJson|send|holdStep|volumeStep|freshVolume|repeatNext|seekMs|queueEdit)\(",
             src,
         ), name
         assert 'require("./player.js")' in src, name
