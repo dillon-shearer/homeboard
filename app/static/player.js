@@ -14,6 +14,17 @@
   var QUEUE_LOADING_TEXT = "Loading...";
   var QUEUE_EMPTY_TEXT = "Nothing in the queue. Pick a playlist.";
   var QUEUE_SIGNIN_TEXT = "Sign in to Spotify again on your phone: Settings.";
+  var QUEUE_CHANGED_TEXT = "The queue changed. Try again.";
+  var MOVE_FAIL_TEXT = "Could not move the song. Try again.";
+  var REMOVE_FAIL_TEXT = "Could not remove the song. Try again.";
+  var UNDO_FAIL_TEXT = "Could not bring back the song. Try again.";
+  var JUMP_FAIL_TEXT = "Could not play the song. Try again.";
+  var UNDO_MS = 5000;
+  var EDGE_PX = 40;
+  var EDGE_STEP_PX = 8;
+  var EDGE_EVERY_MS = 16;
+  var GRIP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zM4 11h16v2H4zM4 16h16v2H4z"/></svg>';
+  var X_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l6 6 6-6 2 2-6 6 6 6-2 2-6-6-6 6-2-2 6-6-6-6z"/></svg>';
   var trustedAt = 0;
 
   function getJSON(url) {
@@ -395,17 +406,253 @@
       ul.appendChild(none);
       return ul;
     }
-    reply.songs.forEach(function (song) {
+    reply.songs.forEach(function (song, i) {
       var li = document.createElement("li");
       li.className = "sp-qrow";
-      if (thumb) li.appendChild(thumb(song.cover));
+      li.setAttribute("data-index", String(i));
+      var grip = document.createElement("span");
+      grip.className = "sp-grip";
+      grip.setAttribute("role", "img");
+      grip.setAttribute("aria-label", "Drag to move");
+      grip.innerHTML = GRIP_SVG;
+      li.appendChild(grip);
+      var jump = document.createElement("button");
+      jump.type = "button";
+      jump.className = "sp-qsong";
+      jump.setAttribute("data-sp", "jump");
+      if (thumb) jump.appendChild(thumb(song.cover));
       var name = document.createElement("span");
       name.className = "sp-name";
       name.textContent = queueText(song);
-      li.appendChild(name);
+      jump.appendChild(name);
+      li.appendChild(jump);
+      var x = document.createElement("button");
+      x.type = "button";
+      x.className = "sp-btn sp-qx";
+      x.setAttribute("data-sp", "remove");
+      x.setAttribute("aria-label", "Remove");
+      x.innerHTML = X_SVG;
+      li.appendChild(x);
       ul.appendChild(li);
     });
     return ul;
+  }
+
+  function songsOf(reply) {
+    return reply && Array.isArray(reply.songs) ? reply.songs : null;
+  }
+
+  function queueEdit(o) {
+    var drag = null;
+    var busy = 0;
+    var version = 0;
+    var removed = null;
+    var chain = Promise.resolve();
+
+    function clearRemoved() {
+      if (!removed) return;
+      clearTimeout(removed.timer);
+      removed = null;
+    }
+
+    function change(next, url, body, failText, before) {
+      var mine = ++version;
+      busy++;
+      o.set(next);
+      chain = chain.then(function () {
+        return send("POST", url, body).then(function (out) {
+          busy--;
+          if (version === mine && songsOf(out)) o.set(out);
+          return true;
+        }, function (err) {
+          busy--;
+          var stale = err && err.status === 409;
+          var last = version === mine;
+          if (last) {
+            version++;
+            o.set(before);
+          }
+          o.note(stale ? QUEUE_CHANGED_TEXT : failText);
+          if (stale || !last) o.refetch();
+          return false;
+        });
+      });
+      return chain;
+    }
+
+    function withSongs(reply, songs) {
+      return Object.assign({}, reply, { songs: songs });
+    }
+
+    function move(from, to, reply) {
+      var songs = songsOf(reply || o.list());
+      if (!songs || from === to || !songs[from] || to < 0 || to >= songs.length) return Promise.resolve(false);
+      var before = reply || o.list();
+      var next = songs.slice();
+      var song = next.splice(from, 1)[0];
+      next.splice(to, 0, song);
+      clearRemoved();
+      return change(withSongs(before, next), "/api/spotify/queue/move", { uri: song.uri, from: from, to: to },
+        MOVE_FAIL_TEXT, before);
+    }
+
+    function remove(index) {
+      var before = o.list();
+      var songs = songsOf(before);
+      if (!songs || !songs[index]) return Promise.resolve(false);
+      var song = songs[index];
+      var next = songs.slice();
+      next.splice(index, 1);
+      clearRemoved();
+      var mine = removed = { text: "Removed " + ((song && song.title) || "Unknown song") + ".", song: song,
+        index: index };
+      mine.timer = setTimeout(function () {
+        if (removed !== mine) return;
+        removed = null;
+        o.render();
+      }, UNDO_MS);
+      return change(withSongs(before, next), "/api/spotify/queue/remove", { uri: song.uri, index: index },
+        REMOVE_FAIL_TEXT, before).then(function (ok) {
+        if (!ok && removed === mine) {
+          clearRemoved();
+          o.render();
+        }
+        return ok;
+      });
+    }
+
+    function undo() {
+      if (!removed) return Promise.resolve(false);
+      var gone = removed;
+      clearRemoved();
+      var before = o.list();
+      var next = (songsOf(before) || []).slice();
+      next.splice(Math.min(gone.index, next.length), 0, gone.song);
+      return change(withSongs(before, next), "/api/spotify/queue/undo", undefined, UNDO_FAIL_TEXT, before);
+    }
+
+    function jump(index) {
+      var before = o.list();
+      var songs = songsOf(before);
+      if (!songs || !songs[index]) return Promise.resolve(false);
+      var song = songs[index];
+      clearRemoved();
+      var next = Object.assign({}, before, { songs: songs.slice(index + 1) });
+      return change(next, "/api/spotify/queue/jump", { uri: song.uri, index: index }, JUMP_FAIL_TEXT, before);
+    }
+
+    function hold(reply, since) {
+      return busy || since !== version ? o.list() : reply;
+    }
+
+    function shift(row, px) {
+      row.style.transform = px ? "translateY(" + px + "px)" : "";
+    }
+
+    function place() {
+      var d = drag;
+      var n = d.mids.length;
+      var dy = d.y - d.y0 + d.ul.scrollTop - d.scroll0;
+      dy = Math.max(d.mids[0] - d.mids[d.from], Math.min(d.mids[n - 1] - d.mids[d.from], dy));
+      var center = d.mids[d.from] + dy;
+      var to = 0;
+      d.mids.forEach(function (m, i) {
+        if (i !== d.from && m < center) to++;
+      });
+      d.to = to;
+      shift(d.li, dy);
+      d.rows.forEach(function (row, i) {
+        if (i === d.from) return;
+        if (d.from < to && i > d.from && i <= to) shift(row, -d.h);
+        else if (to < d.from && i >= to && i < d.from) shift(row, d.h);
+        else shift(row, 0);
+      });
+    }
+
+    function edge() {
+      var d = drag;
+      var box = d.ul.getBoundingClientRect();
+      d.dir = d.y < box.top + EDGE_PX ? -1 : d.y > box.bottom - EDGE_PX ? 1 : 0;
+      if (d.dir && !d.timer) {
+        d.timer = setInterval(function () {
+          if (drag !== d || !d.dir) return;
+          var top = d.ul.scrollTop;
+          d.ul.scrollTop = top + d.dir * EDGE_STEP_PX;
+          if (d.ul.scrollTop !== top) place();
+        }, EDGE_EVERY_MS);
+      } else if (!d.dir && d.timer) {
+        clearInterval(d.timer);
+        d.timer = null;
+      }
+    }
+
+    function end(e, keep) {
+      var d = drag;
+      if (!d || (e && e.pointerId !== d.id)) return;
+      drag = null;
+      clearInterval(d.timer);
+      d.li.classList.remove("held");
+      d.rows.forEach(function (row) { shift(row, 0); });
+      if (keep && d.to !== d.from) move(d.from, d.to, d.reply);
+      else o.render();
+    }
+
+    function down(e) {
+      var grip = e.target && e.target.closest ? e.target.closest(".sp-grip") : null;
+      if (!grip || drag || (e.button !== undefined && e.button !== 0)) return;
+      var li = grip.closest("li");
+      var ul = li && li.parentNode;
+      if (!ul || !songsOf(o.list())) return;
+      var rows = Array.prototype.slice.call(ul.querySelectorAll("li.sp-qrow"));
+      var from = rows.indexOf(li);
+      if (from < 0 || from >= songsOf(o.list()).length) return;
+      var top = ul.getBoundingClientRect().top;
+      drag = {
+        li: li,
+        ul: ul,
+        rows: rows,
+        from: from,
+        to: from,
+        y0: e.clientY,
+        y: e.clientY,
+        scroll0: ul.scrollTop,
+        mids: rows.map(function (row) {
+          var b = row.getBoundingClientRect();
+          return b.top - top + ul.scrollTop + b.height / 2;
+        }),
+        h: li.getBoundingClientRect().height,
+        reply: o.list(),
+        id: e.pointerId,
+        timer: null,
+        dir: 0,
+      };
+      li.classList.add("held");
+    }
+
+    function moveTo(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.y = e.clientY;
+      place();
+      edge();
+    }
+
+    if (typeof document !== "undefined" && document.addEventListener) {
+      document.addEventListener("pointerdown", down);
+      document.addEventListener("pointermove", moveTo);
+      document.addEventListener("pointerup", function (e) { end(e, true); });
+      document.addEventListener("pointercancel", function (e) { end(e, false); });
+    }
+
+    return {
+      move: move,
+      remove: remove,
+      undo: undo,
+      jump: jump,
+      hold: hold,
+      version: function () { return version; },
+      dragging: function () { return !!drag; },
+      removed: function () { return removed ? removed.text : null; },
+    };
   }
 
   function nextBackoff(seconds) {
@@ -492,6 +739,7 @@
     queueText: queueText,
     queueNote: queueNote,
     queueRows: queueRows,
+    queueEdit: queueEdit,
     nextBackoff: nextBackoff,
     events: events,
     holdStep: holdStep,

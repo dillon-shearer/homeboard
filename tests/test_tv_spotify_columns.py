@@ -55,10 +55,14 @@ FIT = """JSON.stringify((() => {
     const px = parseFloat(getComputedStyle(t.parentElement).fontSize);
     if (px < 18) small.push(t.textContent.slice(0, 20) + ' ' + px);
   }
-  const short = [...card.querySelectorAll('button, input, .sp-qrow')].filter(shown)
+  const short = [...card.querySelectorAll('button, input, .sp-qrow, .sp-grip')].filter(shown)
     .filter(b => b.getBoundingClientRect().height < 48).map(name);
+  const narrow = [...card.querySelectorAll('.sp-grip, [data-sp="remove"]')].filter(shown)
+    .filter(b => b.getBoundingClientRect().width < 48).map(name);
+  const rows = [...card.querySelectorAll('.sp-queue:not([hidden]) .sp-qrow')].map(r =>
+    [...r.children].map(k => k.classList.contains('sp-grip') ? 'grip' : k.getAttribute('data-sp')).join());
   const pct = [...card.querySelectorAll('.sp-volume *')].filter(n => /%/.test(n.textContent)).length;
-  return {over, small, short, pct, h2: !!card.querySelector('h2')};
+  return {over, small, short, narrow, rows, pct, h2: !!card.querySelector('h2')};
 })())"""
 
 SCROLL = """JSON.stringify([...document.querySelectorAll('.sp-queue, .sp-pls')]
@@ -112,6 +116,7 @@ def test_full_spotify_long_names_fit_and_text_meets_the_floor(chrome, server, fa
     _sp_card(chrome, "Music 2x2", lambda o: o["track"] == LONG and o["coverImg"] and o["queueThumbs"])
     fit = _json(chrome, FIT)
     assert fit["over"] == [] and fit["small"] == [] and fit["short"] == [], fit
+    assert fit["narrow"] == [] and set(fit["rows"]) == {"grip,jump,remove"}, fit
     assert fit["pct"] == 0 and fit["h2"] is False
     _sp_tap(chrome, '[data-tab="playlists"]')
     _sp_card(chrome, "Music 2x2", lambda o: o["shownRows"])

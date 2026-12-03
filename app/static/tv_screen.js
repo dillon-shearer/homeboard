@@ -930,7 +930,13 @@
       box.appendChild(info);
     }
     var msg = sp.note || staleText(now);
-    if (msg) box.appendChild(el("p", "sp-msg", msg));
+    if (sp.removed && !sp.note) {
+      var line = box.appendChild(el("p", "sp-msg sp-undo-line"));
+      line.appendChild(el("span", "sp-name", sp.removed));
+      line.appendChild(spotButton("undo", "Undo", null, "Undo"));
+    } else if (msg) {
+      box.appendChild(el("p", "sp-msg", msg));
+    }
     return box;
   }
 
@@ -981,9 +987,10 @@
     var sig = JSON.stringify([layout, kind, kind === "unlinked" || !now ? null : [now.track, now.artist, now.cover,
       now.duration_ms, typeof now.volume === "number", now.device, !!now.on_board, staleText(now)],
       full ? [sp.shown || [], speakerOn(sp.sound), !!sp.connecting, sp.queue || null,
-        now ? [now.album || null, playingPlaylist(now)] : null] : null, sp.note || null]);
+        now ? [now.album || null, playingPlaylist(now)] : null] : null, sp.note || null, sp.removed || null]);
     var body = card.querySelector(".sp");
-    var held = sp.dragging && modesOn(now) && body && body.querySelector(".sp-seek");
+    var held = (sp.dragging && modesOn(now) && body && body.querySelector(".sp-seek")) ||
+      (sp.queueHeld && body && body.querySelector(".sp-queue .held"));
     if (!body || (body.getAttribute("data-sig") !== sig && !held)) {
       if (body) keepListScroll(card, body);
       var oldImg = body && body.querySelector(".sp-cover img");
@@ -1193,6 +1200,25 @@
     },
   });
 
+  var queueEdit = P.queueEdit({
+    list: function () {
+      return spot.queue;
+    },
+    set: function (reply) {
+      spot.queue = reply;
+      renderSpotifyCards();
+    },
+    render: renderSpotifyCards,
+    note: spotifyNote,
+    refetch: function () {
+      var since = queueEdit.version();
+      return getJSON("/api/spotify/queue").then(function (queue) {
+        if (since === queueEdit.version()) spot.queue = queue;
+        renderSpotifyCards();
+      }, function () {});
+    },
+  });
+
   function context() {
     var now = new Date();
     return {
@@ -1210,6 +1236,8 @@
         queue: spot.queue,
         tab: spot.tab,
         dragging: spotModes.dragging(),
+        queueHeld: queueEdit.dragging(),
+        removed: queueEdit.removed(),
       },
       now: now,
       today: C.localToday(now),
@@ -1358,8 +1386,9 @@
       }));
     }
     if (extra || (full && withQueue === true)) {
+      var since = queueEdit.version();
       jobs.push(getJSON("/api/spotify/queue").then(function (queue) {
-        if (seq === spot.seq) spot.queue = queue;
+        if (seq === spot.seq) spot.queue = queueEdit.hold(queue, since);
       }));
     }
     spot.polls++;
@@ -1454,6 +1483,13 @@
     } else if (action === "tab") {
       spot.tab = btn.getAttribute("data-tab");
       renderSpotifyCards();
+    } else if (action === "jump" || action === "remove") {
+      var row = btn.closest("[data-index]");
+      var index = row ? Number(row.getAttribute("data-index")) : -1;
+      if (action === "jump") queueEdit.jump(index);
+      else queueEdit.remove(index);
+    } else if (action === "undo") {
+      queueEdit.undo();
     } else if (action === "toggle") {
       var playing = !!now.playing;
       now.progress_ms = progressAt(now, Date.now() - spot.at);
