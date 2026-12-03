@@ -314,3 +314,18 @@ def test_settings_page_fits_320_wide(chrome, server, monkeypatch):
     assert phone_overflow(chrome) == []
     chrome.eval("document.getElementById('restart').click()")
     assert phone_overflow(chrome) == []
+
+
+@needs_chrome
+def test_failed_playlist_save_puts_the_ticks_back(chrome, server, monkeypatch):
+    _fake(monkeypatch)
+    _open(chrome, server)
+    _wait(chrome, "document.querySelectorAll('#playlists input').length === 3")
+    chrome.eval(
+        "(real => { window.fetch = (u, o) => o && o.method === 'PUT'"
+        " ? Promise.resolve(new Response('{}', {status: 500})) : real(u, o); })(window.fetch)"
+    )
+    chrome.eval("document.querySelector('#playlists input[data-id=\"p2\"]').click()")
+    error = _wait(chrome, "document.getElementById('settings-error').textContent")
+    _wait(chrome, "!document.querySelector('#playlists input[data-id=\"p2\"]').checked")
+    assert error == "Could not save the playlists. Try again."
