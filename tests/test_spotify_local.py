@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from fastapi.responses import JSONResponse
 
@@ -7,6 +9,7 @@ from tests.test_sound import free_port
 
 __all__ = ["client", "creds", "data_dir", "fake", "linked"]
 
+SETTLE = spotify.settle
 OTHER = {**PLAYER, "device": {"id": "ph", "name": "Phone", "is_active": True, "volume_percent": 40}}
 
 
@@ -56,3 +59,16 @@ def test_another_device_keeps_the_web_api(linked, fake, helper):
     assert linked.put("/api/spotify/volume", json={"percent": 30}).status_code == 200
     assert helper == []
     assert _player_calls(fake) == [("POST", "/me/player/next"), ("PUT", "/me/player/volume")]
+
+
+def test_board_commands_do_not_wait_for_a_slow_spotify_read(linked, fake, helper, monkeypatch):
+    monkeypatch.setattr(spotify, "settle", SETTLE)
+    monkeypatch.setattr(spotify, "SETTLE_S", ())
+    linked.get("/api/spotify/now")
+    with spotify._now_lock:
+        started = time.monotonic()
+        assert linked.post("/api/spotify/next").status_code == 200
+        assert linked.put("/api/spotify/volume", json={"percent": 50}).status_code == 200
+        took = time.monotonic() - started
+    assert took < 1
+    assert [b["command"] for _, _, b in helper] == ["next", "volume"]

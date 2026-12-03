@@ -169,11 +169,14 @@ def clear_now() -> None:
 
 
 def on_board() -> bool:
-    with _now_lock:
-        return _active.get("on_board") is True
+    return _active.get("on_board") is True
 
 
 def local_done(volume=None) -> None:
+    threading.Thread(target=_local_done, args=(volume,), name="spotify-local", daemon=True).start()
+
+
+def _local_done(volume) -> None:
     with _now_lock:
         data = _now.get("data")
         if volume is None or data is None:
@@ -491,14 +494,13 @@ def _seen(now) -> tuple:
 
 
 def seen_now() -> tuple:
-    with _now_lock:
-        return _seen(_now.get("data"))
+    return _seen(_now.get("data"))
 
 
 def settle(data_dir, publish, last=None) -> None:
     delays = tuple(SETTLE_S)
-    with _now_lock:
-        if last is None:
+    if last is None:
+        with _now_lock:
             last = _seen(_now.get("data"))
     with _settle_cv:
         start = time.monotonic()
