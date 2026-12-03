@@ -400,8 +400,12 @@ def test_kiosk_settings_tabs_collections_sizes_and_night(chrome, server, helper)
     assert layout == {"photos": [], "text": [], "board": []}, layout
     assert text_box is True
     assert caption_var == "6vh"
-    assert sizes == ["2", "12", "6"]
+    assert sizes == ["3", "12", "6"]
     assert note.startswith("40% from 10:00 PM, 100% from 8:00 AM")
-    assert [p["body"] for p in _puts(chrome)] == [{"caption_size": 6}, {"night_dim": False}]
+    assert [p["body"] for p in _puts(chrome)] == [
+        {"caption_size": 6},
+        {"clock_size": 3},
+        {"night_dim": False},
+    ]
     assert settings["caption_size"] == 6 and settings["night_dim"] is False
     assert chrome.eval("window.__errors") == []

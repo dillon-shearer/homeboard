@@ -354,7 +354,7 @@ console.log(JSON.stringify([v, quiet, notes]));
 
 
 @needs_node
-def test_events_reconnect_with_backoff_and_reset_on_open():
+def test_events_reconnect_with_backoff_and_reset_once_the_stream_holds():
     out = _node("""
 const made = [];
 const delays = [];
@@ -379,13 +379,17 @@ for (let i = 0; i < 7; i++) {
 }
 made[made.length - 1].onopen();
 made[made.length - 1].onerror();
+made.pending();
+made[made.length - 1].onopen();
+made.pending();
+made[made.length - 1].onerror();
 console.log(JSON.stringify([made[0].url, seen, delays, made[0].closed, made.length]));
 """)
     url, seen, delays, closed, count = out
     assert url == "/api/events"
     assert seen == ["a", "b", "x"]
-    assert delays == [1000, 2000, 4000, 8000, 16000, 30000, 30000, 1000]
-    assert closed is True and count == 8
+    assert delays == [1000, 2000, 4000, 8000, 16000, 30000, 30000, 10000, 30000, 10000, 1000]
+    assert closed is True and count == 9
 
 
 @needs_node

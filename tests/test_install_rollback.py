@@ -189,3 +189,45 @@ def test_unchanged_requirements_skip_pip(pi):
     done, _ = pi()
     assert done.returncode == 0, done.stderr
     assert (pi.app / ".venv" / "installed").read_text() == "untouched\n"
+
+
+def test_second_install_restarts_nothing(pi):
+    first_install(pi)
+    done, calls = pi()
+    assert done.returncode == 0, done.stderr
+    assert [c for c in calls if "restart" in c.split()] == []
+    assert any("http://127.0.0.1:8000/healthz" in c for c in calls)
+    pi.release()
+    done, calls = pi()
+    assert done.returncode == 0, done.stderr
+    assert "restart homeboard-api.service nginx.service" in calls
+    assert "restart homeboard-helper.service" not in calls
+
+
+def local_commit(pi, name, body):
+    write(pi.app / name, body)
+    git(pi.app, "add", name)
+    git(pi.app, "commit", "-qm", "local")
+    return git(pi.app, "rev-parse", "HEAD")
+
+
+def test_install_merges_new_code_into_a_checkout_with_local_merges(pi):
+    first_install(pi)
+    mine = local_commit(pi, "local.txt", "pi\n")
+    new = pi.release()
+    done, _ = pi()
+    assert done.returncode == 0, done.stderr
+    git(pi.app, "merge-base", "--is-ancestor", mine, "HEAD")
+    git(pi.app, "merge-base", "--is-ancestor", new, "HEAD")
+    assert git(pi.app, "status", "--porcelain") == ""
+
+
+def test_install_stops_cleanly_when_the_merge_conflicts(pi):
+    first_install(pi)
+    mine = local_commit(pi, "requirements.txt", "conflict==1.0\n")
+    pi.release()
+    done, _ = pi()
+    assert done.returncode != 0
+    assert "Could not merge the new code" in done.stderr
+    assert git(pi.app, "rev-parse", "HEAD") == mine
+    assert git(pi.app, "status", "--porcelain") == ""
