@@ -1,6 +1,6 @@
 import pytest
 
-from app import events
+from app import events, spotify
 from tests.chrome import api, needs_chrome
 from tests.test_tv_screen import (  # noqa: F401
     SP_QUEUE,
@@ -177,8 +177,8 @@ SMALL = """JSON.stringify((() => {
 })())"""
 
 
-def _small_fit(chrome):
-    fit = _json(chrome, FIT)
+def _small_fit(chrome, script=FIT):
+    fit = _json(chrome, script)
     on_cover = ("sp-toggle", "sp-here")
     fit["over"] = [o for o in fit["over"] if not o.startswith("H2 in ")
                    and not ("IMG" in o and any(b in o for b in on_cover))]
@@ -220,6 +220,37 @@ def test_small_spotify_sizes_match_the_full_look_and_fit(chrome, server, fake): 
         _show_screen(server, ids[(w, h)])
         _sp_card(chrome, title, lambda o: o["device"] == "Playing on Phone")
         fit = _small_fit(chrome)
+        assert fit["over"] == [] and fit["small"] == [] and fit["short"] == [], (title, fit)
+        before = len(fake.sent("POST", "/api/spotify/play-here"))
+        _sp_tap(chrome, '[data-sp="here"]')
+        _until(lambda n=before: len(fake.sent("POST", "/api/spotify/play-here")) > n, bool)
+        assert len(fake.sent("POST", "/api/spotify/play-here")) > before, title
+
+
+@needs_chrome
+def test_small_spotify_idle_and_stale_lines_cover_nothing(chrome, server, fake):  # noqa: F811
+    ids = _sp_setup(server, sizes=[(2, 1), (1, 2), (1, 1)])
+    playing = fake.now
+    fake.now = spotify._empty()
+    chrome.size(1024, 600)
+    _show_screen(server, ids[(1, 1)])
+    chrome.send("Page.navigate", {"url": f"{server}/tv"})
+    out = _sp_card(chrome, "Music 1x1", lambda o: o["coverNone"] and o["track"] == "Nothing playing")
+    here = "!!document.querySelector('.sp-cover [data-sp=\"here\"]')"
+    assert _until(lambda: chrome.eval(here), bool), out
+    fit = _small_fit(chrome)
+    assert fit["over"] == [] and fit["small"] == [] and fit["short"] == [], fit
+    assert chrome.eval("getComputedStyle(document.querySelector('.sp-cover [data-sp=\"here\"]')).opacity") == "1"
+
+    fake.now = {**playing, "track": LONG, "artist": LONG, "on_board": False,
+                "device": "Phone", "stale": True, "reason": "rate limited"}
+    events.publish("spotify_changed")
+    full_fit = FIT.replace(" && !m.classList.contains('sp-msg')", "")
+    for w, h in [(2, 1), (1, 2), (1, 1)]:
+        title = f"Music {w}x{h}"
+        _show_screen(server, ids[(w, h)])
+        _sp_card(chrome, title, lambda o: o["msg"] and o["track"] == LONG and o["device"] == "Playing on Phone")
+        fit = _small_fit(chrome, full_fit)
         assert fit["over"] == [] and fit["small"] == [] and fit["short"] == [], (title, fit)
         before = len(fake.sent("POST", "/api/spotify/play-here"))
         _sp_tap(chrome, '[data-sp="here"]')

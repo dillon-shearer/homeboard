@@ -901,15 +901,19 @@ body.tv {
   object-fit: cover;
 }
 
-.sp-cover.none svg,
+.sp-cover.none > svg,
 .sp-thumb.none svg {
   width: 50%;
   height: 50%;
   opacity: 0.45;
 }
 
-.sp-cover.none {
-  opacity: 0.6;
+.sp-cover.none > svg {
+  opacity: 0.27;
+}
+
+.sp-cover.none:has(> .sp-btn) > svg {
+  display: none;
 }
 
 .sp-info {
@@ -1277,4 +1281,21 @@ body.tv {
   text-align: center;
   background: #ffffc0;
   border: 1px solid var(--w95-dark);
+}
+
+.sp-wide .sp-msg,
+.sp-tall .sp-msg,
+.sp-tile .sp-msg {
+  position: static;
+  grid-column: 1 / -1;
+  justify-self: stretch;
+}
+
+.sp-wide:has(> .sp-msg) .sp-cover {
+  width: 23vh;
+  height: 23vh;
+}
+
+.sp-wide:has(> .sp-msg) .sp-track {
+  -webkit-line-clamp: 1;
 }
