@@ -132,6 +132,18 @@ def test_admin_drag_frame_saves_focus(chrome, server):
         " + ' ' + document.querySelector('#photo-colls + .show-all').textContent"
     )
     assert rows == "5 Show all (8)", rows
+    assert api.patch(f"{server}/api/photos/{p['id']}", json={"collection_ids": []}).status_code == 200
+    for width in (320, 360):
+        chrome.size(width, 800)
+        chrome.send("Page.navigate", {"url": f"{server}/admin/photos"})
+        chrome.wait("!!document.querySelector('#grid .badge-none')")
+        fit = chrome.eval(
+            "(() => { const b = document.querySelector('#grid .badge-none');"
+            " const t = b.parentNode.getBoundingClientRect(), r = b.getBoundingClientRect();"
+            " return b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight"
+            " && r.left >= t.left + 24 && r.right <= t.right && r.bottom < t.bottom - 22; })()"
+        )
+        assert fit is True, width
 
 
 @needs_chrome
