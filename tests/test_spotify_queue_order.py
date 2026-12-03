@@ -361,3 +361,26 @@ def test_spotify_error_on_a_command_is_logged(board, fake, caplog):
     assert r.status_code == 502
     lines = [r.getMessage() for r in caplog.records if r.name == "app.routes_spotify"]
     assert len(lines) == 1 and "502" in lines[0] and "Server broke" in lines[0]
+
+
+def test_next_after_a_move_works_when_spotify_drops_the_playlist_songs_request(
+    board, fake, monkeypatch
+):
+    def drop(method, url, headers, body):
+        if "/playlists/abc/items" in url:
+            raise OSError("connection reset")
+        return fake(method, url, headers, body)
+
+    fake.routes[("GET", "/me/player")] = (200, _player(0, PLAYLIST))
+    _move(board, C, 2, 0)
+    monkeypatch.setattr(spotify, "fetch", drop)
+    assert board.post("/api/spotify/next").status_code == 200
+    assert _plays(fake) == [[C, A, B, D]]
+    assert spotify._order["o"]["full"] is False
+
+
+def test_no_active_device_on_a_command_is_not_logged(board, fake, caplog):
+    fake.routes[("POST", "/me/player/next")] = FORBIDDEN
+    with caplog.at_level("WARNING"):
+        assert board.post("/api/spotify/next").status_code == 409
+    assert [r for r in caplog.records if r.name == "app.routes_spotify"] == []
