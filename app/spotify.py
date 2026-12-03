@@ -1,4 +1,5 @@
 import base64
+import http.client
 import json
 import logging
 import os
@@ -94,6 +95,8 @@ def fetch(method: str, url: str, headers=None, body: bytes | None = None):
         status, raw = e.code, e.read()
         if status == 429:
             _limit["after"] = _retry_after(e.headers)
+    except http.client.HTTPException as e:
+        raise ConnectionError(f"bad reply from spotify: {e!r}") from e
     try:
         return status, json.loads(raw) if raw else None
     except ValueError:
@@ -519,20 +522,23 @@ def _reason(error) -> str:
 
 def _seen(now) -> tuple:
     now = now or {}
-    return (*tuple(
-        now.get(k)
-        for k in (
-            "track",
-            "artist",
-            "album",
-            "cover",
-            "duration_ms",
-            "playing",
-            "device",
-            "shuffle",
-            "repeat",
-        )
-    ), (now.get("playlist") or {}).get("id"))
+    return (
+        *tuple(
+            now.get(k)
+            for k in (
+                "track",
+                "artist",
+                "album",
+                "cover",
+                "duration_ms",
+                "playing",
+                "device",
+                "shuffle",
+                "repeat",
+            )
+        ),
+        (now.get("playlist") or {}).get("id"),
+    )
 
 
 def seen_now() -> tuple:
@@ -579,7 +585,12 @@ def _settle_loop() -> None:
             job["due"].pop(0)
             if not job["due"]:
                 _settle["job"] = None
-        if not _settle_check(job):
+        try:
+            going = _settle_check(job)
+        except Exception:
+            log.exception("spotify settle check failed")
+            going = False
+        if not going:
             with _settle_cv:
                 if _settle.get("job") is job:
                     _settle["job"] = None
@@ -701,7 +712,12 @@ def _bare(song) -> dict:
 
 
 def _copy(o) -> dict:
-    return {**o, "songs": list(o["songs"]), "spotify": list(o["spotify"]), "removed": list(o["removed"])}
+    return {
+        **o,
+        "songs": list(o["songs"]),
+        "spotify": list(o["spotify"]),
+        "removed": list(o["removed"]),
+    }
 
 
 def _board_id(raw) -> str | None:

@@ -18,6 +18,8 @@ SOLOIST_WORDS = {"shuffle": ("on", "off"), "repeat": ("off", "context", "track")
 SOLOIST_CTL_TIMEOUT_S = 2
 SOLOIST_RESTART = ["sudo", "-n", "systemctl", "restart", "homeboard-soloist"]
 SOLOIST_RESTART_TIMEOUT_S = 15
+REBOOT = ["sudo", "-n", "systemctl", "reboot"]
+REBOOT_TIMEOUT_S = 15
 DEFAULT_IDLE_MINUTES = 10
 CONNECT_TRIES = 5
 CONNECT_GAP_S = 3
@@ -376,8 +378,8 @@ def make_handler(helper):
             if body is None:
                 return self.reply(400, {"detail": "body must be a JSON object"})
             if self.path == "/reboot":
-                done = subprocess.run(["sudo", "-n", "systemctl", "reboot"], check=False)
-                ok = done.returncode == 0
+                done = soloist_run(REBOOT, REBOOT_TIMEOUT_S)
+                ok = done is not None and done.returncode == 0
                 return self.reply(200 if ok else 500, {"rebooting": ok})
             if self.path == "/soloist/restart":
                 ok = restart_soloist()

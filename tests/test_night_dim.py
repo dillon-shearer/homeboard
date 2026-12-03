@@ -51,9 +51,19 @@ def test_manual_change_is_kept_until_next_boundary(conn):
 
 
 def test_start_after_missed_boundary(conn):
-    db.set_night_dim_last(conn, "2026-11-30T08:00")
+    with conn:
+        conn.execute("UPDATE settings SET night_dim_last = '2026-11-30T08:00'")
     assert nightdim.tick(conn, at(1, "02:00"))
     assert brightness(conn) == 40
+
+
+def test_phone_change_during_a_tick_is_not_overwritten(conn):
+    seen = db.get_settings(conn)
+    db.update_settings(conn, night_brightness=20)
+    assert not db.apply_night_level(conn, seen, 40, "2026-12-01T22:00")
+    assert brightness(conn) == 100
+    assert nightdim.tick(conn, at(1, "22:00"))
+    assert brightness(conn) == 20
 
 
 def test_off_writes_nothing(conn):

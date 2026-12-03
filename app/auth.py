@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import html
@@ -224,13 +225,15 @@ class TunnelGate:
             or len(self.all_fails) >= FAILS_TOTAL
         ):
             return login_page(next_path, "Too many wrong tries. Wait 15 minutes.", 429)
+        self.fails.setdefault(client, deque()).append(now)
+        self.all_fails.append(now)
         ok = await asyncio.to_thread(check_password, password, stored)
         if not ok:
-            self.fails.setdefault(client, deque()).append(now)
-            self.all_fails.append(now)
             await asyncio.sleep(WRONG_DELAY_S)
             return login_page(next_path, "Wrong password.", 401)
         self.fails.pop(client, None)
+        with contextlib.suppress(ValueError):
+            self.all_fails.remove(now)
         response = RedirectResponse(next_path, status_code=303)
         response.set_cookie(
             COOKIE,

@@ -4,7 +4,7 @@ from tests.test_sound_player import SENT_QUEUE, _grip_drag, _qtext, _queue, _que
 from tests.test_tv_screen import SP_QUEUE, _json, _touch, _until, fake
 from tests.test_tv_spotify_queue_edit import _path, edits
 
-__all__ = ["fake", "edits"]
+__all__ = ["edits", "fake"]
 
 
 @needs_chrome

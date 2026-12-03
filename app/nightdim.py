@@ -29,8 +29,8 @@ def tick(conn: sqlite3.Connection, now: datetime) -> bool:
     if s["night_dim_last"] is not None and stamp <= s["night_dim_last"]:
         return False
     level = s["night_brightness"] if kind == "night" else s["day_brightness"]
-    db.update_settings(conn, brightness=level)
-    db.set_night_dim_last(conn, stamp)
+    if not db.apply_night_level(conn, s, level, stamp):
+        return False
     events.publish("settings_changed")
     return True
 

@@ -3,7 +3,9 @@ import copy
 import pytest
 
 from app import spotify
-from tests.test_spotify import PLAYER, creds, data_dir, fake, client, linked
+from tests.test_spotify import PLAYER, client, creds, data_dir, fake, linked
+
+__all__ = ["client", "creds", "data_dir", "fake", "linked"]
 
 
 def player(context):
