@@ -227,9 +227,9 @@ def _qtext(song):
     return f"{song['title']} - {song['artist']}"
 
 
-def _queue_page(chrome, server, fake, width=390):
+def _queue_page(chrome, server, fake, width=390, **over):
     api.put(f"{server}/api/spotify/shown", json=SP_SHOWN).raise_for_status()
-    fake.now = _playing()
+    fake.now = _playing(**over)
     fake.queue = {
         "linked": True,
         "songs": SP_QUEUE + [{"uri": "u4", "title": LONG, "artist": "Zed", "cover": None}],
@@ -335,3 +335,60 @@ def test_queue_empty_and_needs_signin(chrome, server, fake):
     assert signin.startswith("Sign in to Spotify again to show the queue.")
     assert link == "/admin/settings"
     assert chrome.eval("document.querySelectorAll('#queue li').length") == 0
+
+
+TAPPED = """JSON.stringify({track: document.querySelector('.player-track').textContent,
+  status: document.querySelector('.player-status').hidden ? null : document.querySelector('.player-status').textContent,
+  note: document.getElementById('player-note').hidden ? null : document.getElementById('player-note').textContent,
+  down: [...document.querySelectorAll('.down')].map(b => b.getAttribute('data-sp') || b.getAttribute('data-playlist')),
+  queue: [...document.querySelectorAll('#queue li.sp-qrow')].map(r => r.textContent)})"""
+
+
+@needs_chrome
+def test_taps_show_at_once_go_back_on_failure_and_hold_a_lagging_reply(chrome, server, fake):
+    first = _queue_page(chrome, server, fake, on_board=False, device="Phone")
+    gate = fake.gate
+
+    def tapped(ready):
+        out = _until(lambda: _json(chrome, TAPPED), lambda o: o and ready(o))
+        assert out and ready(out), out
+        return out
+
+    def held(selector, ready):
+        chrome.wait("window.__inflight === 0")
+        gate.clear()
+        chrome.eval(f"document.querySelector('{selector}').click()")
+        return tapped(ready)
+
+    chrome.wait("window.__inflight === 0")
+    fake.fail["next"] = 502
+    instant = held('[data-sp="next"]', lambda o: o["track"] == SP_QUEUE[0]["title"])
+    gate.set()
+    failed = tapped(lambda o: o["note"] == "Could not reach Spotify")
+    chrome.wait("window.__inflight === 0")
+    del fake.fail["next"]
+
+    skipped = held('[data-sp="next"]', lambda o: o["track"] == SP_QUEUE[0]["title"])
+    polled = len(fake.sent("GET", "/api/spotify/now"))
+    events.publish("spotify_changed")
+    _until(lambda: len(fake.sent("GET", "/api/spotify/now")), lambda n: n > polled)
+    chrome.wait("window.__inflight <= 1")
+    lagging = tapped(lambda o: True)
+    gate.set()
+
+    back = held('[data-sp="previous"]', lambda o: o["status"] == "Starting...")
+    gate.set()
+    here = held('[data-sp="here"]', lambda o: o["status"] == "Starting...")
+    gate.set()
+    playlist = held('[data-playlist="pl-dinner"]', lambda o: o["status"] == "Starting...")
+    gate.set()
+    chrome.wait("window.__inflight === 0")
+
+    assert instant["queue"] == first["texts"][1:] and instant["down"] == []
+    assert failed["track"] == "Here Comes the Sun" and failed["queue"] == first["texts"]
+    assert skipped["queue"] == first["texts"][1:]
+    assert lagging["track"] == SP_QUEUE[0]["title"]
+    assert back["down"] == ["previous"]
+    assert here["down"] == ["here"]
+    assert playlist["down"] == ["pl-dinner"]
+    assert chrome.eval("window.__errors") == []

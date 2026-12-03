@@ -544,6 +544,20 @@
     },
     moved: function () {},
   });
+  const nowTransport = P.transport({
+    now: function () {
+      return nowData;
+    },
+    set: renderNow,
+    render: function () {
+      renderNow(nowLast);
+    },
+    list: function () {
+      return null;
+    },
+    setList: function () {},
+  });
+  const nowPressEls = { previous: "cp-now-prev", next: "cp-now-next", "play-here": "cp-now-here" };
 
   function transitionMs() {
     return state.settings.transition ? 1000 : 0;
@@ -1229,7 +1243,7 @@
 
   function renderNow(now) {
     const row = nowRow(now);
-    const info = nowNote || nowInfo(now);
+    const info = nowNote || nowTransport.starting() || nowInfo(now);
     nowLast = now;
     nowData = row.shown ? now : null;
     nowEl.hidden = !row.shown && !info;
@@ -1237,6 +1251,10 @@
     nowInfoEl.hidden = !info;
     nowHereEl.hidden = !(now && now.linked !== false && now.device && !now.on_board);
     nowPlayEls.forEach(function (el) { el.hidden = !row.shown; });
+    const down = nowTransport.pressed();
+    Object.keys(nowPressEls).forEach(function (key) {
+      document.getElementById(nowPressEls[key]).classList.toggle("down", down === key);
+    });
     nowLineEl.hidden = !row.shown;
     if (!row.shown) return;
     nowLineEl.textContent = row.line;
@@ -1267,7 +1285,7 @@
     return fetchJson("/api/spotify/now").then(function (now) {
       if (mine !== nowSeq) return;
       nowFails = now && now.stale ? nowFails + 1 : 0;
-      renderNow(nowModes.hold(volumeChain.hold(now)));
+      renderNow(nowTransport.hold(nowModes.hold(volumeChain.hold(now))));
     }, function () {
       if (mine !== nowSeq) return;
       nowFails++;
@@ -1295,9 +1313,16 @@
       action = nowData.playing ? "pause" : "play";
       nowData.playing = !nowData.playing;
       renderNow(nowData);
+      nowSeq++;
+      nowSend("POST", "/api/spotify/" + action);
+      return;
     }
-    nowSeq++;
-    nowSend("POST", "/api/spotify/" + action);
+    const request = function () {
+      nowSeq++;
+      return nowSend("POST", "/api/spotify/" + action);
+    };
+    if (action === "next") nowTransport.next(request);
+    else nowTransport.start(action, request);
   }
 
   function nowVolumeTap(delta) {

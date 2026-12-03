@@ -86,6 +86,28 @@
     refetch: loadQueue,
   });
 
+  var transport = P.transport({
+    now: function () {
+      return now;
+    },
+    since: function () {
+      return Date.now() - at;
+    },
+    set: function (n) {
+      now = n;
+      at = Date.now();
+      render();
+    },
+    render: render,
+    list: function () {
+      return queue;
+    },
+    setList: function (reply) {
+      queue = reply;
+      renderQueue();
+    },
+  });
+
   function $(id) {
     return document.getElementById(id);
   }
@@ -156,7 +178,7 @@
     var since = queueEdit.version();
     return getJSON("/api/spotify/queue").then(function (reply) {
       if (!linked) return;
-      queue = queueEdit.hold(reply, since);
+      queue = transport.holdQueue(queueEdit.hold(reply, since));
       renderQueue();
     }, function () {});
   }
@@ -166,7 +188,8 @@
     if (action !== "jump" && action !== "remove") return false;
     var row = btn.closest("[data-index]");
     var index = row ? Number(row.getAttribute("data-index")) : -1;
-    if (action === "jump") queueEdit.jump(index);
+    var songs = queue && Array.isArray(queue.songs) ? queue.songs : [];
+    if (action === "jump") transport.jump(songs[index], function () { return queueEdit.jump(index); });
     else queueEdit.remove(index);
     return true;
   }
@@ -258,7 +281,7 @@
     ui.artist.hidden = !(on && now.artist);
     ui.device.textContent = deviceText(now);
     ui.device.hidden = !ui.device.textContent;
-    ui.status.textContent = staleText(now);
+    ui.status.textContent = transport.starting() || staleText(now);
     ui.status.hidden = !ui.status.textContent;
     ui.progress.hidden = !on;
     ui.transport.hidden = !on;
@@ -277,9 +300,18 @@
     ui.here.parentNode.hidden = !!(now && now.on_board);
     var known = !!now && typeof now.volume === "number";
     ui.slider.disabled = ui.down.disabled = ui.up.disabled = !known;
+    showPressed(transport.pressed());
     if (!known) ui.value.textContent = "--%";
     else if (Date.now() - touchedAt > HOLD_MS) showVolume(now.volume);
     tick();
+  }
+
+  function showPressed(key) {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-sp], [data-playlist]"), function (b) {
+      var mine = b.hasAttribute("data-playlist") ? "playlist:" + b.getAttribute("data-playlist") :
+        b.getAttribute("data-sp");
+      b.classList.toggle("down", !!key && mine === key);
+    });
   }
 
   function tick() {
@@ -318,7 +350,7 @@
   }
 
   function apply(n) {
-    now = modes.hold(volumeTap.hold(n));
+    now = transport.hold(modes.hold(volumeTap.hold(n)));
     at = Date.now();
     setLinked(n.linked !== false);
     render();
@@ -385,10 +417,14 @@
       at = Date.now();
       render();
       call("POST", playing ? "/api/spotify/pause" : "/api/spotify/play");
-    } else if (action === "here") {
-      call("POST", "/api/spotify/play-here");
-    } else if (action === "previous" || action === "next") {
-      call("POST", "/api/spotify/" + action);
+    } else if (action === "here" || action === "previous") {
+      transport.start(action, function () {
+        return call("POST", action === "here" ? "/api/spotify/play-here" : "/api/spotify/previous");
+      });
+    } else if (action === "next") {
+      transport.next(function () {
+        return call("POST", "/api/spotify/next");
+      });
     } else if (action === "vol-down" || action === "vol-up") {
       if (typeof now.volume !== "number") return;
       stepVolume(action === "vol-up" ? STEP : -STEP);
@@ -474,7 +510,10 @@
     var b = e.target.closest ? e.target.closest("[data-sp], [data-playlist]") : null;
     if (!b) return;
     if (b.hasAttribute("data-playlist")) {
-      call("POST", "/api/spotify/play-playlist", { id: b.getAttribute("data-playlist") });
+      var id = b.getAttribute("data-playlist");
+      transport.start("playlist:" + id, function () {
+        return call("POST", "/api/spotify/play-playlist", { id: id });
+      });
     } else if (!queueTap(b)) {
       tap(b);
     }

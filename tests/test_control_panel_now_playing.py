@@ -3,8 +3,8 @@ import json
 import pytest
 
 from app import events, routes_sound, spotify
-from tests.chrome import needs_chrome, needs_node
-from tests.test_control_panel import DOWN, OPEN, _load, _node, _swipe
+from tests.chrome import layout_problems, needs_chrome, needs_node
+from tests.test_control_panel import DOWN, MUSIC, OPEN, _load, _node, _swipe
 from tests.test_spotify_volume_buttons import FRESH, VolumeSpotify
 from tests.test_tv_screen import _until
 from tests.test_tv_spotify import _playing
@@ -121,3 +121,43 @@ def test_now_playing_row(chrome, server, sp):
     assert changed["line"] == "Let It Be - The Beatles"
     assert fits is True
     assert errors == []
+
+
+TAPPED = """JSON.stringify({line: document.getElementById('cp-now-line').textContent,
+  info: document.getElementById('cp-now-info').hidden ? null : document.getElementById('cp-now-info').textContent,
+  down: [...document.querySelectorAll('#cp-now .down')].map(b => b.id)})"""
+
+
+@needs_chrome
+def test_next_and_back_show_starting_before_the_reply(chrome, server, sp):
+    _load(chrome, server)
+    _swipe(chrome, 500, DOWN)
+    chrome.wait(OPEN)
+    chrome.wait("window.__inflight === 0")
+    shown = _changed(chrome, sp, dict(MUSIC))
+
+    def held(el_id, ready):
+        chrome.wait("window.__inflight === 0")
+        sp.gate.clear()
+        chrome.eval(f"document.getElementById('{el_id}').click()")
+        out = _until(lambda: json.loads(chrome.eval(TAPPED)), ready)
+        assert ready(out), out
+        return out
+
+    skip = held("cp-now-next", lambda o: o["info"] == "Starting...")
+    layout = layout_problems(chrome, "#control-panel")
+    sp.gate.set()
+    chrome.wait("window.__inflight === 0")
+    sp.fail["previous"] = 502
+    back = held("cp-now-prev", lambda o: o["info"] == "Starting...")
+    sp.gate.set()
+    failed = _until(
+        lambda: json.loads(chrome.eval(TAPPED)), lambda o: o["info"] == "Could not reach Spotify"
+    )
+    chrome.wait("window.__inflight === 0")
+
+    assert skip["down"] == ["cp-now-next"] and skip["line"] == shown["line"]
+    assert layout == []
+    assert back["down"] == ["cp-now-prev"]
+    assert failed["line"] == shown["line"] and failed["down"] == []
+    assert chrome.eval("window.__errors") == []
