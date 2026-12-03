@@ -217,7 +217,13 @@ echo "== Getting the code"
 if [ -d "$APP_DIR/.git" ]; then
     PREV_REV="$(git -C "$APP_DIR" rev-parse HEAD)"
     git -C "$APP_DIR" remote set-url origin "$REPO_URL"
-    git -C "$APP_DIR" pull --ff-only
+    git -C "$APP_DIR" fetch origin
+    if ! git -C "$APP_DIR" -c user.name="Home Board install" -c user.email=homeboard@localhost \
+        merge --no-edit "@{upstream}"; then
+        git -C "$APP_DIR" merge --abort 2>/dev/null || true
+        echo "Could not merge the new code into $APP_DIR; nothing else was changed" >&2
+        exit 1
+    fi
 elif [ -e "$APP_DIR" ]; then
     echo "$APP_DIR exists but is not a git clone; move it away and run again" >&2
     exit 1
