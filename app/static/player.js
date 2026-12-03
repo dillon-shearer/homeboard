@@ -8,6 +8,7 @@
   var SPOTIFY_DOWN_TEXT = "Could not reach Spotify";
   var MODE_HOLD_MS = 5000;
   var SEEK_STEPS = 1000;
+  var RELEASE_MS = 300;
   var REPEAT_NEXT = { off: "all", all: "one", one: "off" };
   var REPEAT_TEXT = { off: "Repeat", all: "Repeat all", one: "Repeat one" };
   var trustedAt = 0;
@@ -214,6 +215,9 @@
   function modes(o) {
     var held = {};
     var dragging = false;
+    var from = null;
+    var drags = 0;
+    var pressed = false;
 
     function flip(key, value, url, body) {
       var n = o.now();
@@ -248,15 +252,48 @@
       return flip("repeat", mode, "/api/spotify/repeat", { mode: mode });
     }
 
+    function song(n) {
+      return n ? JSON.stringify([n.track, n.artist, n.album, n.duration_ms]) : null;
+    }
+
     function drag(value) {
-      dragging = true;
+      if (!dragging) {
+        dragging = true;
+        from = song(o.now());
+        drags++;
+      }
       return seekMs(o.now(), value);
     }
 
-    function seek(value) {
+    function cancel() {
+      if (!dragging) return;
       dragging = false;
+      from = null;
+      setTimeout(o.render, 0);
+    }
+
+    function release() {
+      if (!dragging) return;
+      var mine = drags;
+      setTimeout(function () {
+        if (dragging && drags === mine) cancel();
+      }, RELEASE_MS);
+    }
+
+    function seek(value) {
+      if (!dragging) return Promise.resolve(false);
+      if (pressed) {
+        cancel();
+        return Promise.resolve(false);
+      }
+      var start = from;
+      dragging = false;
+      from = null;
       var n = o.now();
-      if (!modesOn(n) || !n.duration_ms) return Promise.resolve(false);
+      if (!modesOn(n) || !n.duration_ms || song(n) !== start) {
+        setTimeout(o.render, 0);
+        return Promise.resolve(false);
+      }
       var ms = seekMs(n, value);
       o.moved(ms);
       o.render();
@@ -278,11 +315,23 @@
       return out;
     }
 
+    if (typeof document !== "undefined" && document.addEventListener) {
+      document.addEventListener("pointerdown", function () { pressed = true; }, true);
+      ["pointerup", "pointercancel", "touchend", "touchcancel", "mouseup"].forEach(function (type) {
+        document.addEventListener(type, function () {
+          pressed = false;
+          release();
+        }, true);
+      });
+    }
+
     return {
       shuffle: shuffle,
       repeat: repeat,
       drag: drag,
       seek: seek,
+      cancel: cancel,
+      release: release,
       hold: hold,
       dragging: function () { return dragging; },
     };

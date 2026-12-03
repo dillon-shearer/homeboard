@@ -114,6 +114,75 @@ def _seed(base):
     return [seeded["Daily Brief"], seeded["Calendar"], seeded["Notes"]], extra
 
 
+SPOTIFY_STUB = """(() => {
+  const song = (track, at) => ({linked: true, playing: true, on_board: true, track: track, artist: "Band",
+    album: track, cover: null, progress_ms: at, duration_ms: 200000, volume: 40, device: "Home Board",
+    shuffle: false, repeat: "off", stale: false});
+  window.__song = song;
+  window.__now = song("First song", 60000);
+  window.__polls = 0;
+  window.__spot = [];
+  const real = window.fetch;
+  const reply = (body) => Promise.resolve(new Response(JSON.stringify(body),
+    {status: 200, headers: {"Content-Type": "application/json"}}));
+  window.fetch = function (url, opts) {
+    url = String(url);
+    if (url.indexOf("/api/spotify/now") === 0) {
+      window.__polls += 1;
+      return reply(window.__now);
+    }
+    if (url.indexOf("/api/spotify/") === 0 && opts && opts.method && opts.method !== "GET") {
+      window.__spot.push({url: url, body: JSON.parse(opts.body || "{}")});
+      return reply({linked: true, ok: true});
+    }
+    return real.apply(this, arguments);
+  };
+})();"""
+
+
+def _press(chrome, kind, x, y):
+    chrome.send(
+        "Input.dispatchMouseEvent",
+        {"type": kind, "x": x, "y": y, "button": "left", "buttons": 1, "clickCount": 1},
+    )
+
+
+def _seek_on_release(base, chrome):
+    chrome.send("Page.addScriptToEvaluateOnNewDocument", {"source": SPOTIFY_STUB})
+    screen = httpx.post(f"{base}/api/screens", json={"name": "Spotify"}).json()
+    r = httpx.post(
+        f"{base}/api/screens/{screen['id']}/widgets",
+        json={"kind": "spotify", "col": 0, "row": 0, "w": 2, "h": 2},
+    )
+    assert r.status_code == 201, r.text
+    _show(base, chrome, screen)
+    bar = chrome.wait(
+        "(() => { const s = document.querySelector('.sp-seek:not(:disabled)'); if (!s) return null;"
+        " const r = s.getBoundingClientRect(); return {x: r.left, y: r.top + r.height / 2, w: r.width}; })()"
+    )
+    track = "document.querySelector('.sp-track').textContent"
+    _press(chrome, "mousePressed", bar["x"] + bar["w"] * 0.3, bar["y"])
+    _press(chrome, "mouseMoved", bar["x"] + bar["w"] * 0.5, bar["y"])
+    chrome.wait("window.__test.waiting(15000) > 0")
+    polls = chrome.eval("window.__polls")
+    chrome.eval("window.__now = window.__song('Next song', 5000); window.__test.fire(15000)")
+    chrome.wait(f"window.__polls > {polls} && window.__inflight === 0")
+    chrome.run("new Promise(r => requestAnimationFrame(() => r(true)))")
+    held = chrome.eval("window.__spot.map(s => s.url)")
+    _press(chrome, "mouseReleased", bar["x"] + bar["w"] * 0.5, bar["y"])
+    chrome.wait(f"{track} === 'Next song'")
+    dropped = chrome.eval("window.__spot.map(s => s.url)")
+    bar = chrome.wait(
+        "(() => { const s = document.querySelector('.sp-seek:not(:disabled)'); if (!s) return null;"
+        " const r = s.getBoundingClientRect(); return {x: r.left, y: r.top + r.height / 2, w: r.width}; })()"
+    )
+    _press(chrome, "mousePressed", bar["x"] + bar["w"] * 0.1, bar["y"])
+    _press(chrome, "mouseMoved", bar["x"] + bar["w"] * 0.5, bar["y"])
+    _press(chrome, "mouseReleased", bar["x"] + bar["w"] * 0.5, bar["y"])
+    sent = chrome.wait("window.__spot.length && window.__spot")
+    return held, dropped, sent
+
+
 def _show(base, chrome, screen):
     httpx.put(f"{base}/api/settings", json={"channel": "screen", "screen_id": screen["id"]})
     chrome.send("Page.navigate", {"url": f"{base}/tv"})
@@ -158,6 +227,7 @@ def test_tv_is_readable_and_tappable_at_1024x600(server, tmp_path):  # noqa: F81
             assert out["wxOut"] == [], (screen["name"], out["wxOut"])
             for tab in out["tabs"]:
                 assert tab["h"] >= 48 and tab["w"] >= 48, (screen["name"], tab)
+        held, dropped, sent = _seek_on_release(server, chrome)
     finally:
         chrome.close()
     brief, cal, notes = (seen[s["name"]] for s in seeded)
@@ -175,6 +245,9 @@ def test_tv_is_readable_and_tappable_at_1024x600(server, tmp_path):  # noqa: F81
     wide = seen["Wide calendar"]
     assert wide["week"] == 7 and wide["wd"] and wide["num"] and wide["chips"]
     assert any(m.startswith("+") for m in wide["more"])
+    assert held == [] and dropped == []
+    assert len(sent) == 1 and sent[0]["url"] == "/api/spotify/seek"
+    assert abs(sent[0]["body"]["ms"] - 100000) <= 5000
 
 
 @needs_chrome

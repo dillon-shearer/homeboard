@@ -479,7 +479,13 @@ delete replies["/api/spotify/shuffle"];
 await m.shuffle();
 const held = m.hold(Object.assign({}, n, { shuffle: false })).shuffle;
 m.repeat(); m.repeat(); await m.repeat();
+await m.seek(String(P.SEEK_STEPS / 4));
+m.drag(String(P.SEEK_STEPS / 4));
+n = Object.assign({}, n, { track: "B" });
+await m.seek(String(P.SEEK_STEPS / 4));
+m.drag(String(P.SEEK_STEPS / 4));
 await m.seek(String(P.SEEK_STEPS / 2));
+await flush();
 const stale = P.modesOn(Object.assign({}, n, { stale: true }));
 console.log(JSON.stringify([seen, held, n.progress_ms, calls.map(function (c) { return c.body; }), stale]));
 """)

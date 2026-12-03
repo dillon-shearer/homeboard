@@ -885,7 +885,8 @@
       now.duration_ms, typeof now.volume === "number", now.device, !!now.on_board, staleText(now)],
       full ? [sp.shown || [], speakerOn(sp.sound), !!sp.connecting] : null, sp.note || null]);
     var body = card.querySelector(".sp");
-    if (!body || body.getAttribute("data-sig") !== sig) {
+    var held = sp.dragging && modesOn(now) && body && body.querySelector(".sp-seek");
+    if (!body || (body.getAttribute("data-sig") !== sig && !held)) {
       var oldList = body && body.querySelector(".sp-pls");
       var scroll = oldList ? oldList.scrollTop : 0;
       var oldImg = body && body.querySelector(".sp-cover img");
@@ -1321,7 +1322,11 @@
 
   function onSeekSlide(e) {
     var t = e.target;
-    if (!t.classList || !t.classList.contains("sp-seek") || t.disabled) return;
+    if (!t.classList || !t.classList.contains("sp-seek")) return;
+    if (t.disabled) {
+      spotModes.cancel();
+      return;
+    }
     if (e.type === "change") {
       spotModes.seek(t.value);
       return;
