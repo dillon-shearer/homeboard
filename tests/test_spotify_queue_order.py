@@ -248,3 +248,49 @@ def test_all_songs_removed_pauses_instead_of_playing_a_removed_one(board, fake, 
     assert fake.count("PUT", "/me/player/pause") == 1
     assert fake.count("POST", "/me/player/next") == 0
     assert not board.get("/api/spotify/queue").json().get("edited")
+
+
+@pytest.mark.parametrize("how", ["unlink", "nothing playing"])
+def test_board_order_is_dropped_when_unlinked_or_idle(board, fake, how):
+    _move(board, C, 2, 0)
+    if how == "unlink":
+        spotify.forget()
+    else:
+        fake.routes[("GET", "/me/player")] = (204, None)
+        board.get("/api/spotify/now", params={"fresh": True})
+    assert spotify._order["o"] is None
+
+
+def test_playlist_handover_reads_every_page(board, fake):
+    _playlist_of_30(fake)
+    fake.routes[("GET", "/playlists/abc/tracks")] = (
+        200,
+        {
+            "items": [{"track": _track(n)} for n in range(25)],
+            "next": spotify.API_URL + "/page2",
+        },
+    )
+    fake.routes[("GET", "/page2")] = (
+        200,
+        {"items": [{"track": _track(n)} for n in range(25, 30)], "next": None},
+    )
+    board.post("/api/spotify/queue/jump", json={"uri": "spotify:track:t1", "index": 0})
+    [uris] = _plays(fake)
+    assert uris == [f"spotify:track:t{n}" for n in range(1, 30)]
+
+
+@pytest.mark.parametrize("name, query", [("Home Board", {"device_id": ["dev1"]}), ("Phone", {})])
+def test_handover_targets_the_board_or_the_active_device(board, fake, name, query):
+    player = _player(0)
+    player["device"] = {"id": "dev1", "name": name}
+    fake.routes[("GET", "/me/player")] = (200, player)
+    board.post("/api/spotify/queue/jump", json={"uri": B, "index": 1})
+    [sent] = [q for m, p, q, h, b in fake.calls if (m, p) == ("PUT", "/me/player/play")]
+    assert sent == query
+
+
+def test_jump_asks_for_a_recheck(board, monkeypatch):
+    asked = []
+    monkeypatch.setattr(spotify, "settle", lambda d, publish, last=None: asked.append(last))
+    board.post("/api/spotify/queue/jump", json={"uri": B, "index": 1})
+    assert len(asked) == 1
