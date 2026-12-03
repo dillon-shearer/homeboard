@@ -72,3 +72,27 @@ def test_board_commands_do_not_wait_for_a_slow_spotify_read(linked, fake, helper
         took = time.monotonic() - started
     assert took < 1
     assert [b["command"] for _, _, b in helper] == ["next", "volume"]
+
+
+def test_play_pause_previous_map_to_ctl_commands(linked, fake, helper):
+    linked.get("/api/spotify/now")
+    for path in ("play", "pause", "previous"):
+        assert linked.post(f"/api/spotify/{path}").status_code == 200
+        linked.get("/api/spotify/now")
+    assert [b["command"] for _, _, b in helper] == ["play", "pause", "prev"]
+    assert _player_calls(fake) == []
+
+
+def test_local_volume_updates_the_cached_now(linked, fake, helper, monkeypatch):
+    monkeypatch.setattr(spotify, "local_done", spotify._local_done)
+    linked.get("/api/spotify/now")
+    assert linked.put("/api/spotify/volume", json={"percent": 62}).status_code == 200
+    assert linked.get("/api/spotify/now").json()["volume"] == 62
+
+
+def test_refused_command_falls_back_to_the_web_api(linked, fake, helper, monkeypatch):
+    refused = JSONResponse({"detail": "board is not the active device"}, status_code=409)
+    monkeypatch.setattr(routes_sound, "helper", lambda *a, **k: refused)
+    linked.get("/api/spotify/now")
+    assert linked.put("/api/spotify/volume", json={"percent": 30}).status_code == 200
+    assert _player_calls(fake) == [("PUT", "/me/player/volume")]
