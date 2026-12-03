@@ -530,6 +530,7 @@ fi
 echo "== Enabling services"
 systemctl daemon-reload
 systemctl disable getty@tty1.service || true
+systemctl disable e2scrub_reap.service 2>/dev/null || true
 systemctl enable \
     homeboard-api.service \
     homeboard-kiosk.service \
