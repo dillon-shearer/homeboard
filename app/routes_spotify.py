@@ -88,7 +88,8 @@ def _call(fn, *args):
                 e.spotify,
             )
         return JSONResponse({"detail": e.detail}, status_code=e.status)
-    except OSError:
+    except OSError as e:
+        log.warning("spotify %s unreachable: %r", getattr(fn, "__name__", fn), e)
         return JSONResponse({"detail": "spotify unreachable"}, status_code=503)
 
 
