@@ -694,3 +694,57 @@ console.log(JSON.stringify(out));
     assert out["secondFailed"] == ["B", ["C", "D"], "B"]
     assert out["holdEnds"] == "A"
     assert out["nextThenJump"] == ["A", ["B", "C", "D"], "A"]
+
+
+@needs_node
+def test_queue_edits_that_fail_in_a_row_go_back_to_the_list_before_the_first():
+    out = _node("""
+const full = { songs: [{ uri: "a", title: "A" }, { uri: "b", title: "B" }, { uri: "c", title: "C" }] };
+let list, notes, refetched;
+const q = P.queueEdit({
+  list: function () { return list; },
+  set: function (v) { list = v; },
+  render: function () {},
+  note: function (t) { notes.push(t); },
+  refetch: function () { refetched++; },
+});
+function titles() { return list.songs.map(function (s) { return s.title; }); }
+function reset() { list = full; notes = []; refetched = 0; }
+const out = {};
+let p1, p2;
+
+reset();
+replies = { "/api/spotify/queue/move": { status: 500, body: {} } };
+p1 = q.move(0, 2); p2 = q.move(0, 1);
+await p1; await p2;
+out.moves = titles();
+
+reset();
+replies = { "/api/spotify/queue/move": { status: 500, body: {} }, "/api/spotify/queue/remove": { status: 500, body: {} } };
+p1 = q.remove(0); p2 = q.move(0, 1);
+await p1; await p2;
+out.removeMove = titles();
+
+reset();
+p1 = q.move(0, 2);
+await p1;
+out.single = [titles(), notes.length];
+
+reset();
+let hit = 0;
+const realFetch = globalThis.fetch;
+globalThis.fetch = function (url, opts) {
+  hit++;
+  if (hit === 1) return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({}); } });
+  return realFetch(url, opts);
+};
+p1 = q.move(0, 2); p2 = q.move(0, 1);
+await p1; await p2;
+globalThis.fetch = realFetch;
+out.firstOk = titles();
+console.log(JSON.stringify(out));
+""")
+    assert out["moves"] == ["A", "B", "C"]
+    assert out["removeMove"] == ["A", "B", "C"]
+    assert out["single"] == [["A", "B", "C"], 1]
+    assert out["firstOk"] == ["B", "C", "A"]
