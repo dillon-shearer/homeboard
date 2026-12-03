@@ -124,6 +124,11 @@ def test_photos_channel_keeps_tv_loaded_and_drag_follows_finger():
         await advance(300);
         const snapped = {tf: tf(), puts: puts.slice()};
         touch.touchstart(at(800));
+        touch.touchmove(at(500));
+        touch.touchcancel(at(500));
+        await advance(300);
+        const cancelled = {tf: tf(), puts: puts.slice()};
+        touch.touchstart(at(800));
         touch.touchmove(at(700));
         touch.touchend(at(680));
         await advance(10);
@@ -132,25 +137,34 @@ def test_photos_channel_keeps_tv_loaded_and_drag_follows_finger():
         touch.touchend(at(600));
         await advance(300);
         const onScreen = {tf: tf(), puts: puts.slice()};
+        const layers = () => [els["layer-a"].getAttribute("src"), els["layer-b"].getAttribute("src")].join();
+        await advance(1500);
+        const behind = layers();
+        await advance(60000);
+        const stillBehind = layers();
         touch.touchstart(at(500));
         touch.touchmove(at(700));
         const out = tf();
         touch.touchend(at(700));
         await advance(300);
-        console.log(JSON.stringify({start, dragged, snapping, snapped, mid, onScreen, out,
-          end: tf(), puts, srcs}));
+        const end = tf();
+        await advance(2000);
+        console.log(JSON.stringify({start, dragged, snapping, snapped, cancelled, mid, onScreen, out,
+          end, puts, srcs, behind, stillBehind, resumed: layers()}));
         """
     )
     assert r["start"] == {"src": "/tv", "tf": "translateX(100vw)"}
     assert r["dragged"] == "translateX(960px)"
     assert r["snapping"] is True
     assert r["snapped"] == {"tf": "translateX(100vw)", "puts": []}
+    assert r["cancelled"] == {"tf": "translateX(100vw)", "puts": []}
     assert r["mid"] == {"tf": "translateX(0px)", "puts": []}
     assert r["onScreen"] == {
         "tf": "translateX(0px)",
         "puts": [{"channel": "screen", "screen_id": 4}],
     }
     assert r["out"] == "translateX(200px)"
+    assert r["stillBehind"] == r["behind"] and r["resumed"] != r["behind"]
     assert r["end"] == "translateX(100vw)"
     assert r["puts"][-1] == {"channel": "photos"}
     assert r["srcs"] == ["/tv"]
@@ -191,3 +205,31 @@ def test_drag_on_a_volume_slider_does_not_swipe():
         """
     )
     assert r == {"moved": "translateX(100vw)", "end": "translateX(100vw)", "puts": []}
+
+
+@needs_node
+def test_photo_removed_behind_a_screen_is_swapped_on_return():
+    r = _kiosk(
+        """
+        server.settings.interval_s = 600;
+        await advance(1500);
+        const front = () => [els["layer-a"], els["layer-b"]].find((l) => l.classList.contains("front")).getAttribute("src");
+        const before = front();
+        touch.touchstart(at(800));
+        touch.touchmove(at(500));
+        touch.touchend(at(500));
+        await advance(300);
+        server.photos = server.photos.filter((p) => p.url !== before);
+        sources[sources.length - 1].emit("photos_changed");
+        await advance(1500);
+        const behind = front();
+        touch.touchstart(at(500));
+        touch.touchmove(at(700));
+        touch.touchend(at(700));
+        await advance(5000);
+        console.log(JSON.stringify({before, behind, after: front()}));
+        """
+    )
+    assert r["before"] == "/p/1.jpg"
+    assert r["behind"] == "/p/1.jpg"
+    assert r["after"] == "/p/2.jpg"
