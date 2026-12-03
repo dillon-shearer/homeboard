@@ -119,7 +119,13 @@
 <button type="button" id="cp-kiosk-close" class="title-close" aria-label="Close"><span class="w95-close" aria-hidden="true"></span></button>
 </div>
 <div class="w95-body">
-<div class="cp-kiosk-grid">
+<div class="cp-tabs" role="tablist">
+<button type="button" id="cp-tab-photos" class="cp-tab" role="tab" data-tab="photos" aria-controls="cp-pane-photos">Photos</button>
+<button type="button" id="cp-tab-text" class="cp-tab" role="tab" data-tab="text" aria-controls="cp-pane-text">Text</button>
+<button type="button" id="cp-tab-board" class="cp-tab" role="tab" data-tab="board" aria-controls="cp-pane-board">Board</button>
+</div>
+<div class="cp-kiosk-frame">
+<div id="cp-pane-photos" class="cp-kiosk-pane cp-kiosk-grid" role="tabpanel" aria-labelledby="cp-tab-photos">
 <section class="w95-group cp-kiosk-photos" aria-labelledby="cp-kiosk-photos-title">
 <h2 id="cp-kiosk-photos-title" class="w95-legend">Photos</h2>
 <div class="cp-row">
@@ -137,6 +143,43 @@
 <label class="w95-check"><input type="checkbox" data-field="shuffle"> Random order</label>
 </div>
 </section>
+<section class="w95-group cp-kiosk-colls" aria-labelledby="cp-kiosk-colls-title">
+<h2 id="cp-kiosk-colls-title" class="w95-legend">Collections</h2>
+<ul id="cp-kiosk-colls" class="cp-colls"></ul>
+</section>
+</div>
+<div id="cp-pane-text" class="cp-kiosk-pane cp-kiosk-grid" role="tabpanel" aria-labelledby="cp-tab-text" hidden>
+<section class="w95-group cp-kiosk-show" aria-labelledby="cp-kiosk-show-title">
+<h2 id="cp-kiosk-show-title" class="w95-legend">Show</h2>
+<div class="cp-row">
+<label class="w95-check"><input type="checkbox" data-field="captions"> Captions</label>
+<label class="w95-check"><input type="checkbox" data-field="date_show"> Date</label>
+<label class="w95-check"><input type="checkbox" data-field="cover_show"> Now playing cover</label>
+</div>
+</section>
+<section class="w95-group cp-kiosk-sizes" aria-labelledby="cp-kiosk-sizes-title">
+<h2 id="cp-kiosk-sizes-title" class="w95-legend">Text size</h2>
+<div class="cp-row">
+<span class="cp-rocker-label">Clock size</span>
+<button type="button" class="w95-btn cp-rocker" data-field="clock_size" data-step="-1" aria-label="Smaller clock">-</button>
+<span id="cp-kiosk-clock_size" class="cp-rocker-value"></span>
+<button type="button" class="w95-btn cp-rocker" data-field="clock_size" data-step="1" aria-label="Bigger clock">+</button>
+</div>
+<div class="cp-row">
+<span class="cp-rocker-label">Date size</span>
+<button type="button" class="w95-btn cp-rocker" data-field="date_size" data-step="-1" aria-label="Smaller date">-</button>
+<span id="cp-kiosk-date_size" class="cp-rocker-value"></span>
+<button type="button" class="w95-btn cp-rocker" data-field="date_size" data-step="1" aria-label="Bigger date">+</button>
+</div>
+<div class="cp-row">
+<span class="cp-rocker-label">Caption size</span>
+<button type="button" class="w95-btn cp-rocker" data-field="caption_size" data-step="-1" aria-label="Smaller caption">-</button>
+<span id="cp-kiosk-caption_size" class="cp-rocker-value"></span>
+<button type="button" class="w95-btn cp-rocker" data-field="caption_size" data-step="1" aria-label="Bigger caption">+</button>
+</div>
+</section>
+</div>
+<div id="cp-pane-board" class="cp-kiosk-pane cp-kiosk-grid" role="tabpanel" aria-labelledby="cp-tab-board" hidden>
 <section class="w95-group cp-kiosk-screens" aria-labelledby="cp-kiosk-screens-title">
 <h2 id="cp-kiosk-screens-title" class="w95-legend">Screens</h2>
 <div class="cp-row">
@@ -155,14 +198,14 @@
 <button type="button" class="w95-btn cp-rocker" data-field="speaker_idle_minutes" data-step="1" aria-label="Later">+</button>
 </div>
 </section>
-<section class="w95-group cp-kiosk-show" aria-labelledby="cp-kiosk-show-title">
-<h2 id="cp-kiosk-show-title" class="w95-legend">Show</h2>
+<section class="w95-group cp-kiosk-night" aria-labelledby="cp-kiosk-night-title">
+<h2 id="cp-kiosk-night-title" class="w95-legend">Night</h2>
 <div class="cp-row">
-<label class="w95-check"><input type="checkbox" data-field="captions"> Captions</label>
-<label class="w95-check"><input type="checkbox" data-field="date_show"> Date</label>
-<label class="w95-check"><input type="checkbox" data-field="cover_show"> Now playing cover</label>
+<label class="w95-check"><input type="checkbox" data-field="night_dim"> Night dim</label>
 </div>
+<p id="cp-kiosk-night-note" class="cp-kiosk-note"></p>
 </section>
+</div>
 </div>
 <p id="cp-kiosk-error" class="cp-error" hidden></p>
 <div class="buttons">
@@ -175,6 +218,7 @@
 <div id="dim"></div>
 <div id="splash" class="splash">{{ boot.markup | safe }}</div>
 <script src="{{ static_url('player.js') }}"></script>
+<script src="{{ static_url('showall.js') }}"></script>
 <script src="{{ static_url('display.js') }}"></script>
 </body>
 </html>

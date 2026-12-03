@@ -325,17 +325,22 @@ def shoot_panel(chrome: str, base: str, out: Path, profile: Path) -> None:
             "document.getElementById('cp-kiosk-interval_s').textContent !== ''",
             "the open Settings dialog",
         )
-        time.sleep(0.2)
-        over = cdp.eval(
-            "(d => d.scrollHeight > d.clientHeight || d.getBoundingClientRect().bottom > "
-            f"{height})(document.querySelector('#cp-kiosk .cp-dialog'))"
-        )
-        if over:
-            sys.exit(f"Settings dialog overflows at {width}x{height}")
-        dialog = out.with_name(out.stem + "-settings.png")
-        shot = cdp.call("Page.captureScreenshot", format="png")
-        dialog.write_bytes(base64.b64decode(shot["data"]))
-        print(f"wrote {dialog}")
+        for tab in ("photos", "text", "board"):
+            cdp.eval(f"document.getElementById('cp-tab-{tab}').click()")
+            cdp.wait(f"!document.getElementById('cp-pane-{tab}').hidden", f"the {tab} tab")
+            time.sleep(0.2)
+            over = cdp.eval(
+                "(d => d.scrollHeight > d.clientHeight || d.getBoundingClientRect().bottom > "
+                f"{height})(document.querySelector('#cp-kiosk .cp-dialog')) || "
+                "(p => p.scrollHeight > p.clientHeight || p.scrollWidth > p.clientWidth)"
+                f"(document.getElementById('cp-pane-{tab}'))"
+            )
+            if over:
+                sys.exit(f"Settings dialog {tab} tab overflows at {width}x{height}")
+            dialog = out.with_name(f"{out.stem}-settings-{tab}.png")
+            shot = cdp.call("Page.captureScreenshot", format="png")
+            dialog.write_bytes(base64.b64decode(shot["data"]))
+            print(f"wrote {dialog}")
 
 
 def panel_main(out_dir: Path) -> None:
