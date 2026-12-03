@@ -406,6 +406,7 @@
   const panelEl = document.getElementById("control-panel");
   const shadeEl = document.getElementById("cp-shade");
   const screensEl = document.getElementById("cp-screens");
+  const iconStops = new WeakMap();
   const speakerEl = document.getElementById("cp-speaker");
   const speakerStateEl = document.getElementById("cp-speaker-state");
   const sliderEl = document.getElementById("cp-brightness");
@@ -1089,6 +1090,15 @@
     return s.channel === "screen" && s.screen_id === stop.screen_id;
   }
 
+  function markCurrentIcon() {
+    screensEl.querySelectorAll(".cp-icon").forEach(function (b) {
+      const on = isCurrent(iconStops.get(b));
+      b.classList.toggle("on", on);
+      if (on) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
+    });
+  }
+
   function showCurrentIcon() {
     const b = screensEl.querySelector(".cp-icon.on");
     const li = b ? b.parentElement : null;
@@ -1109,6 +1119,7 @@
     label.className = "w95-icon-label";
     label.textContent = name;
     b.appendChild(label);
+    iconStops.set(b, stop);
     b.addEventListener("click", function () { pickStop(stop); });
     li.appendChild(b);
     screensEl.appendChild(li);
@@ -1280,6 +1291,7 @@
 
   function renderPhotoCtl() {
     if (!photoCtlEl) return;
+    markCurrentIcon();
     photoCtlEl.hidden = state.settings.channel !== "photos";
     photoPauseEl.textContent = pausedUntil ? "Resume" : "Pause";
     photoButtonEls.forEach(function (el) { el.disabled = !state.order.length; });

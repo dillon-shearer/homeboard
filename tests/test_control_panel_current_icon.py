@@ -34,3 +34,22 @@ def test_current_screen_icon_is_marked_and_in_view_on_open(chrome, server, helpe
     assert chrome.eval(CURRENT) == [
         {"name": name, "inView": True, "cut": True, "fits": True, "overflow": "ellipsis"}
     ]
+
+
+@needs_chrome
+def test_current_icon_follows_a_channel_change_while_the_panel_is_open(chrome, server, helper):
+    screen = api.post(f"{server}/api/screens", json={"name": "Kitchen"}).json()
+    _load(chrome, server)
+    _swipe(chrome, 500, DOWN)
+    chrome.wait(OPEN)
+    marked = (
+        "[...document.querySelectorAll('#cp-screens .cp-icon')]"
+        ".filter(b => b.classList.contains('on') || b.hasAttribute('aria-current'))"
+        ".map(b => [b.textContent, b.getAttribute('aria-current')])"
+    )
+    assert chrome.eval(marked) == [["Photos", "true"]]
+
+    api.put(f"{server}/api/settings", json={"channel": "screen", "screen_id": screen["id"]})
+    chrome.wait("document.getElementById('cp-photos').hidden")
+    assert chrome.eval(marked) == [["Kitchen", "true"]]
+    assert chrome.eval(OPEN)
