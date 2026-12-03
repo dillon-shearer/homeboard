@@ -1273,8 +1273,12 @@ class FakeSpotify:
             "/me/player/next": "next",
             "/me/player/previous": "previous",
             "/me/player/volume": "volume",
+            "/me/player/shuffle": "shuffle",
+            "/me/player/repeat": "repeat",
+            "/me/player/seek": "seek",
         }[path]
-        self.calls.append(("POST" if name != "volume" else "PUT", f"/api/spotify/{name}", query))
+        method = "PUT" if method == "PUT" and name not in ("play", "pause") else "POST"
+        self.calls.append((method, f"/api/spotify/{name}", query))
         if name in self.fail:
             raise spotify.SpotifyError(409, self.fail[name])
         return {"linked": True, "ok": True}
@@ -1350,6 +1354,32 @@ SP_CARD = """JSON.stringify((() => {
 
 SP_HIDE = """Object.defineProperty(document, 'visibilityState', {get: () => '%s', configurable: true});
 document.dispatchEvent(new Event('visibilitychange'))"""
+
+
+SP_PRESS = """(b => { b.click(); return [b.textContent, b.classList.contains('on')]; })(
+  document.querySelector('[data-sp="%s"]'))"""
+
+SP_MODE = """(b => [b.textContent, b.classList.contains('on')])(
+  document.querySelector('[data-sp="%s"]'))"""
+
+SP_SEEK = """JSON.stringify((s => {
+  const r = s.getBoundingClientRect();
+  const v = Number(s.value) / Number(s.max);
+  return {thumb: r.left + 12 + v * (r.width - 24), mid: r.left + r.width / 2, y: r.top + r.height / 2};
+})(document.querySelector('.sp-seek')))"""
+
+
+def _click_drag(chrome, x0, x1, y):
+    chrome.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x0, "y": y})
+    chrome.send(
+        "Input.dispatchMouseEvent",
+        {"type": "mousePressed", "x": x0, "y": y, "button": "left", "clickCount": 1},
+    )
+    for i in range(1, 6):
+        x = x0 + (x1 - x0) * i / 5
+        chrome.send(
+            "Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y, "button": "left"}
+        )
 
 
 def _sp_setup(base, sizes=SP_SIZES):
@@ -1478,6 +1508,49 @@ def test_spotify_taps_send_controls(chrome, server, fake, tmp_path):
     chrome.wait("__test.waiting(3000) > 0")
     chrome.eval("__test.fire(3000)")
     _sp_card(chrome, "Music 2x2", lambda o: o["msg"] is None)
+
+    fake.now = _playing(duration_ms=200000, shuffle=False, repeat="off")
+    _sp_card(chrome, "Music 2x2", lambda o: o["total"] == "3:20")
+    chrome.wait("window.__inflight === 0")
+    chrome.eval("window.__sent = []")
+    fake.fail["shuffle"] = "no active device"
+    assert chrome.eval(SP_PRESS % "shuffle") == ["Shuffle", True]
+    _sp_card(chrome, "Music 2x2", lambda o: o["msg"] == "no active device")
+    assert chrome.eval(SP_MODE % "shuffle") == ["Shuffle", False]
+    del fake.fail["shuffle"]
+    assert chrome.eval(SP_PRESS % "shuffle") == ["Shuffle", True]
+    _sp_until(lambda: len(fake.sent("PUT", "/api/spotify/shuffle")) == 2, "the shuffle calls")
+    assert [c[2] for c in fake.sent("PUT", "/api/spotify/shuffle")] == [{"state": "true"}] * 2
+    sent = json.loads(chrome.eval("JSON.stringify(window.__sent)"))
+    assert [c["body"] for c in sent if c["url"] == "/api/spotify/shuffle"] == [{"on": True}] * 2
+    assert chrome.eval(SP_MODE % "shuffle") == ["Shuffle", True]
+
+    texts = [chrome.eval(SP_PRESS % "repeat") for _ in range(3)]
+    assert texts == [["Repeat all", True], ["Repeat one", True], ["Repeat", False]]
+    _sp_until(lambda: len(fake.sent("PUT", "/api/spotify/repeat")) == 3, "the repeat calls")
+    states = [c[2]["state"] for c in fake.sent("PUT", "/api/spotify/repeat")]
+    assert states == ["context", "track", "off"]
+
+    chrome.wait("window.__inflight === 0")
+    bar = json.loads(chrome.eval(SP_SEEK))
+    _click_drag(chrome, bar["thumb"], bar["mid"], bar["y"])
+    dragged = chrome.eval("document.querySelector('.sp-elapsed').textContent")
+    chrome.send(
+        "Input.dispatchMouseEvent",
+        {
+            "type": "mouseReleased",
+            "x": bar["mid"],
+            "y": bar["y"],
+            "button": "left",
+            "clickCount": 1,
+        },
+    )
+    _sp_until(lambda: fake.sent("PUT", "/api/spotify/seek"), "the seek call")
+    chrome.wait("window.__inflight === 0")
+    seeks = fake.sent("PUT", "/api/spotify/seek")
+    assert len(seeks) == 1 and abs(seeks[0][2]["position_ms"] - 100000) <= 2000, seeks
+    assert dragged in ("1:39", "1:40", "1:41"), dragged
+    assert chrome.eval("window.__errors") == []
 
 
 @needs_chrome

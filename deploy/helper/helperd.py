@@ -13,7 +13,8 @@ SETTINGS_URL = "http://127.0.0.1:8000/api/settings"
 SOLOIST_EXPIRES = "/opt/soloist/expires"
 SOLOIST_CTL = ["/opt/soloist/soloist", "ctl", "-D", "/var/lib/soloist"]
 SOLOIST_NOW = [*SOLOIST_CTL, "now", "--json"]
-SOLOIST_COMMANDS = ("play", "pause", "next", "prev", "volume")
+SOLOIST_COMMANDS = ("play", "pause", "next", "prev", "volume", "shuffle", "repeat", "seek")
+SOLOIST_WORDS = {"shuffle": ("on", "off"), "repeat": ("off", "context", "track")}
 SOLOIST_CTL_TIMEOUT_S = 2
 SOLOIST_RESTART = ["sudo", "-n", "systemctl", "restart", "homeboard-soloist"]
 SOLOIST_RESTART_TIMEOUT_S = 15
@@ -188,6 +189,12 @@ def soloist_request(body):
     if command == "volume":
         if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 100:
             return 400, {"detail": "volume must be an integer from 0 to 100"}
+    elif command == "seek":
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            return 400, {"detail": "seek must be a whole number of ms from 0"}
+    elif command in SOLOIST_WORDS:
+        if value not in SOLOIST_WORDS[command]:
+            return 400, {"detail": f"{command} takes one of {', '.join(SOLOIST_WORDS[command])}"}
     elif value is not None:
         return 400, {"detail": "this command takes no value"}
     return soloist_command(command, value)

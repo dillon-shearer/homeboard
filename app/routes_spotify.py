@@ -1,4 +1,5 @@
 import os
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -15,6 +16,21 @@ LOCAL_TIMEOUT_S = 3
 
 class Volume(BaseModel):
     percent: int = Field(ge=0, le=100)
+
+
+class Shuffle(BaseModel):
+    on: bool
+
+
+class Repeat(BaseModel):
+    mode: Literal["off", "all", "one"]
+
+
+class Seek(BaseModel):
+    ms: int = Field(ge=0)
+
+
+REPEAT_STATES = {"off": "off", "all": "context", "one": "track"}
 
 
 class PlaylistId(BaseModel):
@@ -54,18 +70,18 @@ def _call(fn, *args):
         return JSONResponse({"detail": "spotify unreachable"}, status_code=503)
 
 
-def _local(command: str, value: int | None = None) -> bool:
+def _local(command: str, value: int | str | None = None) -> bool:
     if not spotify.on_board():
         return False
     body = {"command": command} if value is None else {"command": command, "value": value}
     return routes_sound.helper("POST", "/soloist", LOCAL_TIMEOUT_S, body).status_code == 200
 
 
-def _command(request: Request, fn, *args, local: str | None = None):
+def _command(request: Request, fn, *args, local: str | None = None, value=None):
     data_dir = _data_dir(request)
     before = spotify.seen_now()
     try:
-        if local and _local(local):
+        if local and _local(local, value):
             spotify.local_done()
             return {"linked": True, "ok": True}
         return _call(fn, data_dir, *args)
@@ -165,6 +181,50 @@ def volume(body: Volume, request: Request):
         "/me/player/volume",
         None,
         {"volume_percent": body.percent},
+    )
+
+
+@router.put("/shuffle")
+def shuffle(body: Shuffle, request: Request):
+    state = "true" if body.on else "false"
+    return _command(
+        request,
+        spotify.control,
+        "PUT",
+        "/me/player/shuffle",
+        None,
+        {"state": state},
+        local="shuffle",
+        value="on" if body.on else "off",
+    )
+
+
+@router.put("/repeat")
+def repeat(body: Repeat, request: Request):
+    state = REPEAT_STATES[body.mode]
+    return _command(
+        request,
+        spotify.control,
+        "PUT",
+        "/me/player/repeat",
+        None,
+        {"state": state},
+        local="repeat",
+        value=state,
+    )
+
+
+@router.put("/seek")
+def seek(body: Seek, request: Request):
+    return _command(
+        request,
+        spotify.control,
+        "PUT",
+        "/me/player/seek",
+        None,
+        {"position_ms": body.ms},
+        local="seek",
+        value=body.ms,
     )
 
 

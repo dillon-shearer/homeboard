@@ -99,22 +99,6 @@
   text-align: right;
 }
 
-.player-bar {
-  flex: 1;
-  min-width: 0;
-  height: 10px;
-  background: var(--w95-light);
-  border: 1px solid;
-  border-color: var(--w95-shadow) var(--w95-light) var(--w95-light) var(--w95-shadow);
-}
-
-.player-bar i {
-  display: block;
-  width: 0;
-  height: 100%;
-  background: var(--w95-title);
-}
-
 .player-transport {
   display: flex;
   gap: 8px;

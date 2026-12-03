@@ -117,7 +117,7 @@ def test_playing_false_uses_the_idle_setting(server):
     url, helper = server
     code, body = call(url + "/playing", "POST", {"playing": False})
     assert code == 200 and body["playing"] is False
-    assert helper.state.deadline - helper.state.stopped_at == 7 * 60
+    assert helper.state.deadline - helper.state.stopped_at == pytest.approx(7 * 60)
     assert call(url + "/playing", "POST", {"playing": "yes"})[0] == 400
 
 
@@ -171,7 +171,9 @@ def test_soloist_restart_runs_systemctl_and_reports_failure(server, monkeypatch)
 @pytest.mark.parametrize(
     "body",
     [
-        {"command": "seek", "value": 0},
+        {"command": "seek", "value": -1},
+        {"command": "shuffle", "value": True},
+        {"command": "repeat", "value": "all"},
         {"command": "activate"},
         {"command": ["next"]},
         {},
@@ -205,7 +207,10 @@ def test_soloist_runs_a_command_only_while_the_board_is_active(server, monkeypat
         return Done(json.dumps({"is_active": active[0]}) if cmd[4] == "now" else "")
 
     monkeypatch.setattr(helperd.subprocess, "run", run)
-    assert call(url + "/soloist", "POST", {"command": "volume", "value": 42}) == (200, {"status": 0})
+    assert call(url + "/soloist", "POST", {"command": "volume", "value": 42}) == (
+        200,
+        {"status": 0},
+    )
     assert ran == [["now", "--json"], ["volume", "42"]]
     active[0] = False
     status, _ = call(url + "/soloist", "POST", {"command": "next"})

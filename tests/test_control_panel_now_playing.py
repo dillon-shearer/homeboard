@@ -81,6 +81,11 @@ def test_now_playing_row(chrome, server, sp):
     reads = sp.calls.count(("GET", "/api/spotify/now"))
 
     shown = _changed(chrome, sp, _playing(volume=50))
+    shuffled = chrome.eval(
+        "(b => { b.click(); return [b.hidden, b.disabled, b.classList.contains('on')]; })"
+        "(document.getElementById('cp-now-shuffle'))"
+    )
+    shuffles = _until(lambda: sp.sent("PUT", "/api/spotify/shuffle"), bool)
 
     chrome.eval("document.getElementById('cp-now-next').click()")
     assert _until(lambda: sp.sent("POST", "/api/spotify/next"), bool)
@@ -107,6 +112,8 @@ def test_now_playing_row(chrome, server, sp):
     assert shown["toggle"] == "Pause"
     assert shown["volume"] == "50%" and shown["up"] is False
     assert optimistic == "Play"
+    assert shuffled == [False, False, True]
+    assert shuffles == [("PUT", "/api/spotify/shuffle", {"state": "true"})]
     assert puts[0][2] == {"volume_percent": 52}
     assert fresh is False
     assert {"method": "PUT", "url": "/api/spotify/volume", "body": {"percent": 52}} in sent
