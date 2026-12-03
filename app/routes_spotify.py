@@ -126,6 +126,11 @@ def now(request: Request, conn: Conn, fresh: bool = False):
     return {**out, "playlist": {**playlist, "name": names.get(playlist["id"])}}
 
 
+@router.get("/queue")
+def queue(request: Request):
+    return _call(spotify.queue, _data_dir(request))
+
+
 @router.get("/device")
 def speaker_device(request: Request):
     return _call(spotify.device, _data_dir(request))
