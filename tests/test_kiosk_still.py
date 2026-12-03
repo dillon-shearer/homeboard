@@ -116,14 +116,14 @@ def test_install_draws_the_still_and_enables_preload():
     assert "    homeboard-preload.service \\\n" in text
 
 
-def test_preload_keeps_reading_while_the_kiosk_waits_for_port_80():
+def test_preload_service_stops_when_the_kiosk_starts():
     raw = (DEPLOY / "homeboard-preload.service").read_bytes()
     assert b"\r\n" not in raw
     p = load("homeboard-preload.service")
     assert p["Service"]["ExecStart"] == "/bin/bash /opt/homeboard/deploy/preload.sh"
     assert p["Install"]["WantedBy"] == "multi-user.target"
     k = load("homeboard-kiosk.service")["Service"]
-    assert "ExecStartPre" not in k
+    assert k["ExecStartPre"] == "-+/bin/systemctl stop homeboard-preload.service"
     assert "homeboard-preload.service" not in load("homeboard-kiosk.service")["Unit"]["After"]
 
 
