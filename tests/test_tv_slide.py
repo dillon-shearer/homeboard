@@ -173,3 +173,21 @@ def test_swipe_right_on_photos_drags_last_screen_in_from_the_left():
     assert r["dragged"] == "translateX(-700px)"
     assert r["puts"] == [{"channel": "screen", "screen_id": 2}]
     assert r["tf"] == "translateX(0px)"
+
+
+@needs_node
+def test_drag_on_a_volume_slider_does_not_swipe():
+    r = _kiosk(
+        """
+        await advance(100);
+        const slider = { tagName: "INPUT", type: "range" };
+        const on = (x) => Object.assign(at(x), { target: slider });
+        touch.touchstart(on(800));
+        touch.touchmove(on(600));
+        const moved = tf();
+        touch.touchend(on(400));
+        await advance(300);
+        console.log(JSON.stringify({moved, end: tf(), puts}));
+        """
+    )
+    assert r == {"moved": "translateX(100vw)", "end": "translateX(100vw)", "puts": []}

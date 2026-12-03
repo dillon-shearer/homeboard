@@ -16,7 +16,7 @@
   var NOTE_MS = 3000;
   var SEND_MS = 250;
   var HOLD_MS = 2500;
-  var STEP = 5;
+  var STEP = 2;
   var MAX_POLL_MS = 60000;
   var IDLE_TEXT = "Nothing playing";
   var SPEAKER_DOWN_TEXT = "Could not reach the speaker";

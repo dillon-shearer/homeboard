@@ -107,9 +107,9 @@ def test_now_playing_row(chrome, server, sp):
     assert shown["toggle"] == "Pause"
     assert shown["volume"] == "50%" and shown["up"] is False
     assert optimistic == "Play"
-    assert puts[0][2] == {"volume_percent": 55}
+    assert puts[0][2] == {"volume_percent": 52}
     assert fresh is False
-    assert {"method": "PUT", "url": "/api/spotify/volume", "body": {"percent": 55}} in sent
+    assert {"method": "PUT", "url": "/api/spotify/volume", "body": {"percent": 52}} in sent
     assert not [c for c in sp.calls if c[1] == "/api/sound/volume"]
     assert changed["line"] == "Let It Be - The Beatles"
     assert fits is True

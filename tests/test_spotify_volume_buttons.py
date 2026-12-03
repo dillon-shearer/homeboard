@@ -90,11 +90,11 @@ def test_volume_down_steps_the_just_loaded_volume(chrome, server, sp):
     _open(chrome, server, sp, 80)
     assert json.loads(chrome.eval(BUTTONS)) == [False, False]
     chrome.eval("document.querySelector('.sp-vol-down').click()")
-    assert _until(lambda: _puts(sp), bool) == [75]
+    assert _until(lambda: _puts(sp), bool) == [78]
     assert FRESH not in sp.calls
-    card = _sp_card(chrome, "Music 2x2", lambda o: o["vol"] == "75%")
-    assert card["vol"] == "75%"
-    assert chrome.eval("document.querySelector('.sp-volbar i').style.width") == "75%"
+    card = _sp_card(chrome, "Music 2x2", lambda o: o["vol"] == "78%")
+    assert card["vol"] == "78%"
+    assert chrome.eval("document.querySelector('.sp-volslider').value") == "78"
     sent = json.loads(chrome.eval("JSON.stringify(window.__sent)"))
     assert [c["url"] for c in sent] == ["/api/spotify/volume"]
     assert not [c for c in sp.calls if c[1] == "/api/sound/volume"]
@@ -107,7 +107,7 @@ def test_two_quick_taps_step_from_the_sent_value(chrome, server, sp):
         "document.querySelector('.sp-vol-down').click();"
         "document.querySelector('.sp-vol-down').click()"
     )
-    assert _until(lambda: _puts(sp), lambda v: len(v) >= 2) == [75, 70]
+    assert _until(lambda: _puts(sp), lambda v: len(v) >= 2) == [78, 76]
     assert sp.calls.count(FRESH) == 0
-    card = _sp_card(chrome, "Music 2x2", lambda o: o["vol"] == "70%")
-    assert card["vol"] == "70%"
+    card = _sp_card(chrome, "Music 2x2", lambda o: o["vol"] == "76%")
+    assert card["vol"] == "76%"

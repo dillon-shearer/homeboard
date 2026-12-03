@@ -4,11 +4,13 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from app import db, events, spotify
+from app import db, events, routes_sound, spotify
 from app.auth import is_tunnel
 from app.routes_photos import Conn
 
 router = APIRouter(prefix="/api/spotify")
+
+LOCAL_TIMEOUT_S = 3
 
 
 class Volume(BaseModel):
@@ -52,10 +54,20 @@ def _call(fn, *args):
         return JSONResponse({"detail": "spotify unreachable"}, status_code=503)
 
 
-def _command(request: Request, fn, *args):
+def _local(command: str, value: int | None = None) -> bool:
+    if not spotify.on_board():
+        return False
+    body = {"command": command} if value is None else {"command": command, "value": value}
+    return routes_sound.helper("POST", "/soloist", LOCAL_TIMEOUT_S, body).status_code == 200
+
+
+def _command(request: Request, fn, *args, local: str | None = None):
     data_dir = _data_dir(request)
     before = spotify.seen_now()
     try:
+        if local and _local(local):
+            spotify.local_done()
+            return {"linked": True, "ok": True}
         return _call(fn, data_dir, *args)
     finally:
         spotify.settle(data_dir, events.publish, before)
@@ -118,7 +130,7 @@ def player_event(body: PlayerEvent, request: Request):
 
 @router.post("/play")
 def play(request: Request):
-    return _command(request, spotify.control, "PUT", "/me/player/play")
+    return _command(request, spotify.control, "PUT", "/me/player/play", local="play")
 
 
 @router.post("/play-here")
@@ -128,21 +140,24 @@ def play_here(request: Request):
 
 @router.post("/pause")
 def pause(request: Request):
-    return _command(request, spotify.control, "PUT", "/me/player/pause")
+    return _command(request, spotify.control, "PUT", "/me/player/pause", local="pause")
 
 
 @router.post("/next")
 def next_track(request: Request):
-    return _command(request, spotify.control, "POST", "/me/player/next")
+    return _command(request, spotify.control, "POST", "/me/player/next", local="next")
 
 
 @router.post("/previous")
 def previous_track(request: Request):
-    return _command(request, spotify.control, "POST", "/me/player/previous")
+    return _command(request, spotify.control, "POST", "/me/player/previous", local="prev")
 
 
 @router.put("/volume")
 def volume(body: Volume, request: Request):
+    if _local("volume", body.percent):
+        spotify.local_done(body.percent)
+        return {"linked": True, "ok": True}
     return _call(
         spotify.control,
         _data_dir(request),

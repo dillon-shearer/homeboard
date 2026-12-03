@@ -382,7 +382,9 @@ def test_subscribed_surfaces_follow_changed_track(chrome, server, surface_player
 @pytest.mark.parametrize("surface", ["phone", "tv", "panel"])
 def test_quick_volume_taps_wait_for_previous_write(chrome, server, surface_player, surface):
     _open_surface(chrome, server, surface)
-    selector = "#cp-now-down" if surface == "panel" else '[data-sp="vol-down"]'
+    selector = "#cp-now-up" if surface == "panel" else '[data-sp="vol-up"]'
+    readout = {"phone": ".volume-value", "tv": ".sp-vol", "panel": "#cp-now-volume"}[surface]
+    slider = {"phone": ".volume-slider", "tv": ".sp-volslider", "panel": "#cp-now-slider"}[surface]
     chrome.eval(
         "window.reviewPuts = []; window.reviewRelease = [];"
         "window.reviewFetch = window.fetch;"
@@ -398,11 +400,30 @@ def test_quick_volume_taps_wait_for_previous_write(chrome, server, surface_playe
     chrome.wait("reviewPuts.length > 0")
     chrome.run("Promise.resolve().then(() => Promise.resolve())")
     pending = chrome.eval("reviewPuts.slice()")
+    held = chrome.eval(f"document.querySelector({json.dumps(readout)}).textContent")
     chrome.eval("reviewRelease.splice(0).forEach(fn => fn())")
-    assert pending == [75]
+    assert pending == [82]
+    assert held == "84%"
     chrome.wait("reviewPuts.length === 2")
-    assert chrome.eval("reviewPuts") == [75, 70]
+    assert chrome.eval("reviewPuts") == [82, 84]
     chrome.eval("reviewRelease.splice(0).forEach(fn => fn())")
+    chrome.wait("reviewRelease.length === 0 && window.__inflight === 0")
+    chrome.eval(
+        "reviewPuts.length = 0;"
+        f"(s => {{ for (let v = 20; v <= 80; v++) {{ s.value = String(v);"
+        "s.dispatchEvent(new Event('input', {bubbles: true})); }"
+        "s.dispatchEvent(new Event('change', {bubbles: true})); })"
+        f"(document.querySelector({json.dumps(slider)}))"
+    )
+    chrome.wait("reviewPuts.length > 0")
+    dragging = chrome.eval("[reviewPuts.length, reviewRelease.length]")
+    chrome.wait(
+        "(reviewRelease.splice(0).forEach(fn => fn()),"
+        " reviewPuts[reviewPuts.length - 1] === 80 && reviewRelease.length === 0)"
+    )
+    assert dragging[0] <= 2 and dragging[1] == 1
+    assert chrome.eval("reviewPuts[reviewPuts.length - 1]") == 80
+    assert chrome.eval(f"document.querySelector({json.dumps(readout)}).textContent") == "80%"
 
 
 @needs_chrome

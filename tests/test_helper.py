@@ -166,3 +166,48 @@ def test_soloist_restart_runs_systemctl_and_reports_failure(server, monkeypatch)
     assert ran == [["sudo", "-n", "systemctl", "restart", "homeboard-soloist"]]
     monkeypatch.setattr(helperd.subprocess, "run", lambda cmd, **kw: Done(1))
     assert call(url + "/soloist/restart", "POST", {}) == (500, {"restarted": False})
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"command": "seek", "value": 0},
+        {"command": "activate"},
+        {"command": ["next"]},
+        {},
+        {"command": "volume", "value": 101},
+        {"command": "volume", "value": "50"},
+        {"command": "next", "value": "x"},
+    ],
+)
+def test_soloist_refuses_commands_outside_the_allow_list(server, monkeypatch, body):
+    url, _ = server
+    ran = []
+    monkeypatch.setattr(helperd.subprocess, "run", lambda cmd, **kw: ran.append(cmd))
+    status, _ = call(url + "/soloist", "POST", body)
+    assert status == 400
+    assert ran == []
+
+
+def test_soloist_runs_a_command_only_while_the_board_is_active(server, monkeypatch):
+    url, _ = server
+    ran = []
+    active = [True]
+
+    class Done:
+        def __init__(self, out=""):
+            self.returncode = 0
+            self.stdout = out
+
+    def run(cmd, **kw):
+        ran.append(cmd[4:])
+        assert kw["timeout"] <= helperd.SOLOIST_CTL_TIMEOUT_S
+        return Done(json.dumps({"is_active": active[0]}) if cmd[4] == "now" else "")
+
+    monkeypatch.setattr(helperd.subprocess, "run", run)
+    assert call(url + "/soloist", "POST", {"command": "volume", "value": 42}) == (200, {"status": 0})
+    assert ran == [["now", "--json"], ["volume", "42"]]
+    active[0] = False
+    status, _ = call(url + "/soloist", "POST", {"command": "next"})
+    assert status == 409
+    assert ran[2:] == [["now", "--json"]]

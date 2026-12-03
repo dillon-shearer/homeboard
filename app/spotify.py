@@ -42,6 +42,7 @@ _lock = threading.Lock()
 _now_lock = threading.Lock()
 _token: dict = {}
 _now: dict = {}
+_active: dict = {}
 _profile: dict = {}
 _settle: dict = {"job": None, "worker": None}
 _settle_cv = threading.Condition()
@@ -159,11 +160,29 @@ def forget(data_dir=None) -> None:
         _restart.clear()
     with _now_lock:
         _now.clear()
+        _active.clear()
 
 
 def clear_now() -> None:
     with _now_lock:
         _now.clear()
+
+
+def on_board() -> bool:
+    return _active.get("on_board") is True
+
+
+def local_done(volume=None) -> None:
+    threading.Thread(target=_local_done, args=(volume,), name="spotify-local", daemon=True).start()
+
+
+def _local_done(volume) -> None:
+    with _now_lock:
+        data = _now.get("data")
+        if volume is None or data is None:
+            _now.clear()
+        else:
+            _now["data"] = {**data, "volume": volume}
 
 
 def linked(data_dir) -> dict:
@@ -444,6 +463,7 @@ def now_playing(data_dir, fresh=False) -> dict:
         try:
             _now["data"] = _shape(api(data_dir, "GET", "/me/player"))
             _now["ok"] = time.time()
+            _active["on_board"] = _now["data"]["on_board"]
         except (OSError, SpotifyError) as e:
             log.warning("spotify now playing failed: %s", e)
             last = _now.get("data") or _empty()
@@ -474,14 +494,13 @@ def _seen(now) -> tuple:
 
 
 def seen_now() -> tuple:
-    with _now_lock:
-        return _seen(_now.get("data"))
+    return _seen(_now.get("data"))
 
 
 def settle(data_dir, publish, last=None) -> None:
     delays = tuple(SETTLE_S)
-    with _now_lock:
-        if last is None:
+    if last is None:
+        with _now_lock:
             last = _seen(_now.get("data"))
     with _settle_cv:
         start = time.monotonic()

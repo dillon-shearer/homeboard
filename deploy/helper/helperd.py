@@ -11,7 +11,10 @@ HOST = "127.0.0.1"
 PORT = 8002
 SETTINGS_URL = "http://127.0.0.1:8000/api/settings"
 SOLOIST_EXPIRES = "/opt/soloist/expires"
-SOLOIST_NOW = ["/opt/soloist/soloist", "ctl", "-D", "/var/lib/soloist", "now", "--json"]
+SOLOIST_CTL = ["/opt/soloist/soloist", "ctl", "-D", "/var/lib/soloist"]
+SOLOIST_NOW = [*SOLOIST_CTL, "now", "--json"]
+SOLOIST_COMMANDS = ("play", "pause", "next", "prev", "volume")
+SOLOIST_CTL_TIMEOUT_S = 2
 SOLOIST_RESTART = ["sudo", "-n", "systemctl", "restart", "homeboard-soloist"]
 SOLOIST_RESTART_TIMEOUT_S = 15
 DEFAULT_IDLE_MINUTES = 10
@@ -146,6 +149,48 @@ def soloist_playing():
     if status in ("paused", "idle"):
         return False
     return None
+
+
+def soloist_run(args, timeout):
+    try:
+        return subprocess.run(
+            args, check=False, capture_output=True, text=True, timeout=max(0.1, timeout)
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def soloist_active(deadline):
+    done = soloist_run(SOLOIST_NOW, deadline - time.monotonic())
+    try:
+        now = json.loads(done.stdout) if done and done.returncode == 0 and done.stdout else None
+    except ValueError:
+        return False
+    return isinstance(now, dict) and now.get("is_active") is True
+
+
+def soloist_command(command, value=None):
+    deadline = time.monotonic() + SOLOIST_CTL_TIMEOUT_S
+    if not soloist_active(deadline):
+        return 409, {"detail": "board is not the active device"}
+    args = [command] if value is None else [command, str(value)]
+    done = soloist_run([*SOLOIST_CTL, *args], deadline - time.monotonic())
+    if done is None:
+        return 504, {"detail": "soloist did not answer", "status": None}
+    return (200 if done.returncode == 0 else 502), {"status": done.returncode}
+
+
+def soloist_request(body):
+    command = body.get("command")
+    value = body.get("value")
+    if command not in SOLOIST_COMMANDS:
+        return 400, {"detail": "command not allowed"}
+    if command == "volume":
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 100:
+            return 400, {"detail": "volume must be an integer from 0 to 100"}
+    elif value is not None:
+        return 400, {"detail": "this command takes no value"}
+    return soloist_command(command, value)
 
 
 def restart_soloist():
@@ -330,6 +375,8 @@ def make_handler(helper):
             if self.path == "/soloist/restart":
                 ok = restart_soloist()
                 return self.reply(200 if ok else 500, {"restarted": ok})
+            if self.path == "/soloist":
+                return self.reply(*soloist_request(body))
             if self.path == "/playing":
                 playing = body.get("playing")
                 if not isinstance(playing, bool):
