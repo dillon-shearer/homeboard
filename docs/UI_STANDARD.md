@@ -74,6 +74,11 @@ Photo screen: things in the same row never overlap. Caption wraps to 3 lines, sh
 
 Where it shows today: app/static/display.js fitCaption (row free width minus 3vw, 3 lines, shrink to 60% or 3vh, then "..."), checked by tests/test_photo_focus.py at 1024x600 and 1920x1080.
 
+### L6
+On the board no box overlaps another box and nothing leaves its box at 1024x600. A box that cannot fit scrolls under the finger (L3) or the layout changes; it never draws over its neighbour. A ticket that adds or moves anything on a board surface runs the layout check with the worst case showing: every optional box visible, the longest list, 8 screens.
+
+Where it shows today: layout_problems in tests/chrome.py (one JS check, also used by scripts/shot.py --control-panel), run at 1024x600 by tests/test_control_panel.py (Photos channel, music playing, 8 screens), tests/test_kiosk_settings_dialog.py (each Settings tab) and tests/test_tv_touchscreen.py (the TV page with each widget kind).
+
 ## Touch and controls
 
 ### T1
@@ -143,7 +148,7 @@ Where it shows today: app/templates/settings.html (the "Speaker" group).
 ### K3
 Phone pages fit 320px wide with no sideways scroll. Board screens fit 1024x600 with no overflow.
 
-Where it shows today: tests/test_tv_touchscreen.py (board at 1024x600). Phone at 320px: not built yet as a check.
+Where it shows today: the board layout check, layout_problems in tests/chrome.py (L6), run at 1024x600 by tests/test_control_panel.py, tests/test_kiosk_settings_dialog.py and tests/test_tv_touchscreen.py. Phone at 320px: not built yet as a check.
 
 ## Process
 

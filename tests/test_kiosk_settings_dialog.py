@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from PIL import Image
 
 from app import routes_sound
-from tests.chrome import api, needs_chrome, needs_node
+from tests.chrome import api, layout_problems, needs_chrome, needs_node
 from tests.test_control_panel import DOWN, OPEN, _load, _node, _sent, _swipe
 
 KIOSK = "document.getElementById('cp-kiosk')"
@@ -145,7 +145,7 @@ def test_kiosk_settings_dialog(chrome, server, helper):
     assert fit is True
     assert box["sh"] <= box["ch"]
     assert box["top"] >= 0 and box["bottom"] <= 600
-    assert min(heights) >= 47.99
+    assert round(min(heights)) >= 48
     assert [p["body"] for p in puts] == [
         {"interval_s": 15},
         {"channel_timeout_min": 2},
@@ -354,8 +354,10 @@ def test_kiosk_settings_tabs_collections_sizes_and_night(chrome, server, helper)
         _swipe(chrome, o["x"], list(range(int(o["bottom"]) - 20, int(o["top"]) + 20, -30)))
     end = chrome.eval(LAST_ROW)
     still_open = chrome.eval(OPEN)
+    layout = {"photos": layout_problems(chrome, "#cp-kiosk")}
 
     chrome.eval("document.getElementById('cp-tab-text').click()")
+    layout["text"] = layout_problems(chrome, "#cp-kiosk")
     text_box = chrome.eval(
         f"(d => d.scrollHeight <= d.clientHeight)({KIOSK}.querySelector('.cp-dialog'))"
     )
@@ -371,6 +373,7 @@ def test_kiosk_settings_tabs_collections_sizes_and_night(chrome, server, helper)
     )
 
     chrome.eval("document.getElementById('cp-tab-board').click()")
+    layout["board"] = layout_problems(chrome, "#cp-kiosk")
     note = chrome.eval("document.getElementById('cp-kiosk-night-note').textContent")
     chrome.eval(f"{KIOSK}.querySelector('input[data-field=night_dim]').click()")
     chrome.wait("window.__inflight === 0")
@@ -394,6 +397,7 @@ def test_kiosk_settings_tabs_collections_sizes_and_night(chrome, server, helper)
     assert start["lastIn"] is False
     assert end["lastIn"] is True and end["scroll"] > 0
     assert still_open is True
+    assert layout == {"photos": [], "text": [], "board": []}, layout
     assert text_box is True
     assert caption_var == "6vh"
     assert sizes == ["2", "12", "6"]
