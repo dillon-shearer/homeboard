@@ -49,6 +49,8 @@ def api_at(base=""):
 
 api = api_at()
 
+WAIT_SLACK_S = 30
+
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 needs_chrome = pytest.mark.skipif(_chrome() is None, reason="chrome not installed")
 
@@ -144,10 +146,10 @@ def server(tmp_path, monkeypatch):
     thread = threading.Thread(target=srv.run, daemon=True)
     thread.start()
     base = f"http://127.0.0.1:{port}"
-    for _ in range(100):
-        if srv.started:
-            break
+    until = time.monotonic() + WAIT_SLACK_S
+    while not srv.started and time.monotonic() < until:
         time.sleep(0.05)
+    assert srv.started, "test server did not start"
     yield base
     srv.should_exit = True
     thread.join(timeout=10)
@@ -219,18 +221,26 @@ class _Chrome:
             "Runtime.evaluate", {"expression": expr, "returnByValue": True, "awaitPromise": True}
         )["result"].get("value")
 
-    def wait(self, expr, tries=200):
-        for _ in range(tries):
+    def wait(self, expr, tries=200, slack=WAIT_SLACK_S):
+        until = time.monotonic() + slack
+        while True:
             value = self.eval(expr)
             if value:
                 return value
+            tries -= 1
+            if tries <= 0 and time.monotonic() > until:
+                raise AssertionError(expr)
             time.sleep(0.05)
-        raise AssertionError(expr)
 
     def close(self):
-        self.ws.close()
-        self.proc.kill()
-        self.proc.wait(timeout=10)
+        try:
+            self.ws.close()
+        finally:
+            self.proc.kill()
+            try:
+                self.proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                pass
 
 
 @pytest.fixture(scope="module")
