@@ -286,9 +286,17 @@ def test_collection_tabs_switch_grid_upload_target_and_show_on_board():
     )
     assert r["tabs"] == ["all", "1", "5", "add"]
     assert r["allUrl"] == "/api/photos"
-    assert r["winter"] == {"bar": False, "tiles": 0, "empty": False, "count": "0 photos", "got": True}
+    assert r["winter"] == {
+        "bar": False,
+        "tiles": 0,
+        "empty": False,
+        "count": "0 photos",
+        "got": True,
+    }
     assert r["winterUrl"] == "/api/photos?collection=5"
-    assert r["writes"] == [{"url": "/api/collections/5", "method": "PATCH", "body": {"active": True}}]
+    assert r["writes"] == [
+        {"url": "/api/collections/5", "method": "PATCH", "body": {"active": True}}
+    ]
     assert r["initial"] == {"tiles": 1, "count": "1 photo"}
 
 
@@ -311,7 +319,9 @@ def test_photo_window_saves_ticked_collections():
         COLLECTIONS_SETUP,
     )
     assert r["rows"] == [{"name": "Initial board", "on": True}, {"name": "Winter", "on": False}]
-    assert r["writes"] == [{"url": "/api/photos/3", "method": "PATCH", "body": {"collection_ids": [1, 5]}}]
+    assert r["writes"] == [
+        {"url": "/api/photos/3", "method": "PATCH", "body": {"collection_ids": [1, 5]}}
+    ]
     assert r["reloaded"] is True
 
 

@@ -222,8 +222,7 @@ def test_helper_down_shows_helper_not_running(chrome, server, monkeypatch):
     _wait(chrome, "!document.getElementById('speaker-connect').disabled")
     after = _wait(
         chrome,
-        "(t => t !== 'Connecting...' && t)"
-        "(document.getElementById('speaker-state').textContent)",
+        "(t => t !== 'Connecting...' && t)(document.getElementById('speaker-state').textContent)",
     )
     errors = chrome.eval("window.__errors")
     assert speaker == "Helper not running"

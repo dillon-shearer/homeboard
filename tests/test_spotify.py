@@ -1,3 +1,4 @@
+import http.client
 import json
 import logging
 from urllib.parse import parse_qs, urlsplit
@@ -211,6 +212,15 @@ def test_spotify_calls_share_one_tls_context(monkeypatch):
     spotify.fetch("GET", "https://api.spotify.com/v1/me/player")
     spotify.fetch("GET", "https://api.spotify.com/v1/me/player")
     assert seen[0] is not None and seen[0] is seen[1]
+
+
+def test_cut_off_reply_counts_as_unreachable(monkeypatch):
+    def urlopen(req, timeout, context):
+        raise http.client.IncompleteRead(b"{")
+
+    monkeypatch.setattr(spotify.urllib.request, "urlopen", urlopen)
+    with pytest.raises(OSError):
+        spotify.fetch("GET", "https://api.spotify.com/v1/me/player")
 
 
 def test_network_failure_returns_last_known_as_stale(linked, fake, monkeypatch):

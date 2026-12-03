@@ -84,7 +84,9 @@ def _open(chrome, server, size=(1024, 600), shown=None):
 @pytest.mark.parametrize("size", [(1024, 600), (1920, 1080)])
 def test_full_spotify_has_song_and_controls_left_and_lists_right(chrome, server, fake, size):  # noqa: F811
     _open(chrome, server, size)
-    _sp_card(chrome, "Music 2x2", lambda o: o["rows"] and o["speaker"] and o["coverImg"] and o["queue"])
+    _sp_card(
+        chrome, "Music 2x2", lambda o: o["rows"] and o["speaker"] and o["coverImg"] and o["queue"]
+    )
     box = _until(lambda: _json(chrome, HALVES), lambda o: o and all(o.values()))
     assert box and all(box.values()), box
     left, side, card = box[".sp-left"], box[".sp-side"], box["card"]
@@ -111,9 +113,14 @@ def test_full_spotify_long_names_fit_and_text_meets_the_floor(chrome, server, fa
         "album": LONG,
         "playlist": {"id": "pl-road", "name": LONG},
     }
-    fake.queue = {"linked": True, "songs": [{**SP_QUEUE[0], "title": LONG, "artist": LONG}] + SP_QUEUE}
+    fake.queue = {
+        "linked": True,
+        "songs": [{**SP_QUEUE[0], "title": LONG, "artist": LONG}] + SP_QUEUE,
+    }
     _open(chrome, server)
-    _sp_card(chrome, "Music 2x2", lambda o: o["track"] == LONG and o["coverImg"] and o["queueThumbs"])
+    _sp_card(
+        chrome, "Music 2x2", lambda o: o["track"] == LONG and o["coverImg"] and o["queueThumbs"]
+    )
     fit = _json(chrome, FIT)
     assert fit["over"] == [] and fit["small"] == [] and fit["short"] == [], fit
     assert fit["narrow"] == [] and set(fit["rows"]) == {"grip,jump,remove"}, fit
@@ -153,19 +160,33 @@ def test_queue_messages_and_lists_keep_their_scroll(chrome, server, fake):  # no
 
     fake.queue = {"linked": True, "now": None, "songs": []}
     events.publish("spotify_changed")
-    _sp_card(chrome, "Music 2x2", lambda o: o["queue"] == ["Nothing in the queue. Pick a playlist."])
+    _sp_card(
+        chrome, "Music 2x2", lambda o: o["queue"] == ["Nothing in the queue. Pick a playlist."]
+    )
     fake.queue = {"linked": True, "needs_signin": True, "songs": []}
     events.publish("spotify_changed")
-    _sp_card(chrome, "Music 2x2", lambda o: o["queue"] == ["Sign in to Spotify again on your phone: Settings."])
+    _sp_card(
+        chrome,
+        "Music 2x2",
+        lambda o: o["queue"] == ["Sign in to Spotify again on your phone: Settings."],
+    )
 
 
 @needs_chrome
 def test_idle_full_spotify_has_wide_speaker_and_no_marked_playlist(chrome, server, fake):  # noqa: F811
-    fake.now = {"linked": True, "playing": False, "track": None, "playlist": {"id": "pl-road", "name": "Road trip"}}
+    fake.now = {
+        "linked": True,
+        "playing": False,
+        "track": None,
+        "playlist": {"id": "pl-road", "name": "Road trip"},
+    }
     _open(chrome, server)
     full = _sp_card(chrome, "Music 2x2", lambda o: o["rows"] and o["speaker"] and o["queueThumbs"])
     assert "idle" in full["layout"] and full["vol"] is None and full["from"] is None
     assert full["cur"] == [] and full["h2"] is None
-    assert chrome.eval("document.querySelector('[data-sp=\"speaker\"]').innerText.trim()") == "Speaker not connected"
+    assert (
+        chrome.eval("document.querySelector('[data-sp=\"speaker\"]').innerText.trim()")
+        == "Speaker not connected"
+    )
     fit = _json(chrome, FIT)
     assert fit["over"] == [] and fit["small"] == [] and fit["short"] == [], fit

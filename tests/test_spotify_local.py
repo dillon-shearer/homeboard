@@ -4,8 +4,8 @@ import pytest
 from fastapi.responses import JSONResponse
 
 from app import routes_sound, spotify
-from tests.test_spotify import PLAYER, client, creds, data_dir, fake, linked
 from tests.test_sound import free_port
+from tests.test_spotify import PLAYER, client, creds, data_dir, fake, linked
 
 __all__ = ["client", "creds", "data_dir", "fake", "linked"]
 

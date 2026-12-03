@@ -167,6 +167,9 @@ def test_weekly_event_api(client):
 def test_bad_dates_are_422(client):
     assert client.post("/api/events", json={"title": "a", "date": "2026-13-01"}).status_code == 422
     body = {"title": "a", "date": "2026-10-24", "time": "7pm"}
+    r = client.post("/api/events", json=body)
+    assert (r.status_code, r.json()["detail"]) == (422, "time must be HH:MM")
+    body = {"title": "a", "date": "2026-10-24", "time": "09:00Z"}
     assert client.post("/api/events", json=body).status_code == 422
     body = {"title": "a", "date": "2026-10-24", "repeat": "daily"}
     assert client.post("/api/events", json=body).status_code == 422

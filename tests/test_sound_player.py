@@ -6,7 +6,7 @@ from tests.test_tv_screen import SP_QUEUE, SP_SHOWN, _json, _sp_until, _touch, _
 from tests.test_tv_spotify import _playing
 from tests.test_tv_spotify_queue_edit import _path, edits
 
-__all__ = ["fake", "edits"]
+__all__ = ["edits", "fake"]
 
 FRESH = ("GET", "/api/spotify/now?fresh=1")
 
@@ -230,7 +230,10 @@ def _qtext(song):
 def _queue_page(chrome, server, fake, width=390):
     api.put(f"{server}/api/spotify/shown", json=SP_SHOWN).raise_for_status()
     fake.now = _playing()
-    fake.queue = {"linked": True, "songs": SP_QUEUE + [{"uri": "u4", "title": LONG, "artist": "Zed", "cover": None}]}
+    fake.queue = {
+        "linked": True,
+        "songs": SP_QUEUE + [{"uri": "u4", "title": LONG, "artist": "Zed", "cover": None}],
+    }
     chrome.size(width, 568)
     chrome.touch(True)
     chrome.send("Page.navigate", {"url": f"{server}/admin/sound"})
@@ -272,7 +275,13 @@ def test_queue_rows_fit_320px_and_a_handle_drag_moves_a_song(chrome, server, fak
     assert first["cut"] == [True, "ellipsis", True]
     assert during["scroll"] == first["scroll"] and moved["scroll"] == first["scroll"]
     assert moved["texts"][:3] == [_qtext(SP_QUEUE[i]) for i in (2, 0, 1)]
-    assert sent == [{"method": "POST", "url": "/api/spotify/queue/move", "body": {"uri": "u3", "from": 2, "to": 0}}]
+    assert sent == [
+        {
+            "method": "POST",
+            "url": "/api/spotify/queue/move",
+            "body": {"uri": "u3", "from": 2, "to": 0},
+        }
+    ]
     assert failed["texts"] == moved["texts"]
     assert chrome.eval("window.__errors") == []
 
@@ -303,7 +312,10 @@ def test_queue_x_removes_with_undo_a_tap_jumps_and_a_409_refetches(chrome, serve
     assert back["texts"] == first["texts"]
     assert jumped["texts"] == first["texts"][2:]
     assert [s["url"].rsplit("/", 1)[1] for s in sent] == ["remove", "undo", "jump"]
-    assert sent[0]["body"] == {"uri": "u1", "index": 0} and sent[2]["body"] == {"uri": "u2", "index": 1}
+    assert sent[0]["body"] == {"uri": "u1", "index": 0} and sent[2]["body"] == {
+        "uri": "u2",
+        "index": 1,
+    }
     assert changed["texts"] == jumped["texts"] and refetched > asked
     assert chrome.eval("window.__errors") == []
 

@@ -8,11 +8,11 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.main import create_app
 from app import spotify
+from app.main import create_app
 from tests.chrome import api, api_at, needs_chrome
-from tests.test_now_playing_cover import _seed
 from tests.test_admin_logic import ADMIN_JS, needs_node
+from tests.test_now_playing_cover import _seed
 from tests.test_tv_spotify import _playing, _png
 
 
@@ -120,10 +120,14 @@ def test_admin_drag_frame_saves_focus(chrome, server):
     assert pos == f"{p['focus_x']}% {p['focus_y']}%"
     with api_at(server) as c:
         for n in range(7):
-            assert c.post("/api/collections", json={"name": f"Holiday photos {n}"}).status_code == 201
+            assert (
+                c.post("/api/collections", json={"name": f"Holiday photos {n}"}).status_code == 201
+            )
     chrome.size(320, 800)
     chrome.send("Page.navigate", {"url": f"{server}/admin/photos"})
-    chrome.wait("document.querySelectorAll('#tabs .tab').length === 10 && !!document.querySelector('#grid .tile-open')")
+    chrome.wait(
+        "document.querySelectorAll('#tabs .tab').length === 10 && !!document.querySelector('#grid .tile-open')"
+    )
     assert chrome.eval("document.documentElement.scrollWidth <= window.innerWidth") is True
     chrome.eval("document.querySelector('#grid .tile-open').click()")
     chrome.wait("!document.getElementById('photo-dialog').hidden")
@@ -132,7 +136,9 @@ def test_admin_drag_frame_saves_focus(chrome, server):
         " + ' ' + document.querySelector('#photo-colls + .show-all').textContent"
     )
     assert rows == "5 Show all (8)", rows
-    assert api.patch(f"{server}/api/photos/{p['id']}", json={"collection_ids": []}).status_code == 200
+    assert (
+        api.patch(f"{server}/api/photos/{p['id']}", json={"collection_ids": []}).status_code == 200
+    )
     for width in (320, 360):
         chrome.size(width, 800)
         chrome.send("Page.navigate", {"url": f"{server}/admin/photos"})
@@ -410,35 +416,53 @@ def _fit(chrome, ready):
 
 
 def _apart(a, b):
-    return a["right"] <= b["left"] or b["right"] <= a["left"] or a["bottom"] <= b["top"] or b["bottom"] <= a["top"]
+    return (
+        a["right"] <= b["left"]
+        or b["right"] <= a["left"]
+        or a["bottom"] <= b["top"]
+        or b["bottom"] <= a["top"]
+    )
 
 
 @needs_chrome
 def test_caption_never_runs_under_clock_date_or_cover(chrome, server, monkeypatch):
-    monkeypatch.setattr(spotify, "now_playing", lambda data_dir: _playing(cover=_png((200, 40, 40), 200)))
-    long_text = ("Grandma and the kids at the lake house on the first warm day of summer " * 3)[:120]
+    monkeypatch.setattr(
+        spotify, "now_playing", lambda data_dir: _playing(cover=_png((200, 40, 40), 200))
+    )
+    long_text = ("Grandma and the kids at the lake house on the first warm day of summer " * 3)[
+        :120
+    ]
     with api_at(server) as c:
         p = _upload(c)
         c.patch(f"/api/photos/{p['id']}", json={"caption": long_text})
         c.put("/api/settings", json={"captions": True})
-    spots = [f"{r}-{col}" for r in ("top", "middle", "bottom") for col in ("left", "center", "right")]
+    spots = [
+        f"{r}-{col}" for r in ("top", "middle", "bottom") for col in ("left", "center", "right")
+    ]
     for w, h in ((1024, 600), (1920, 1080)):
         chrome.size(w, h)
         chrome.send("Page.navigate", {"url": f"{server}/"})
-        _fit(chrome, lambda o: o["w"] == w and o["text"])
+        _fit(chrome, lambda o, w=w: o["w"] == w and o["text"])
         chrome.eval(FORCE_DATE)
         for size in (2, 5, 12):
             for cap in spots:
                 for other in spots:
                     if other.split("-")[0] != cap.split("-")[0]:
                         continue
-                    want = {"caption_size": size, "caption_pos": cap, "clock_pos": other, "date_pos": other}
+                    want = {
+                        "caption_size": size,
+                        "caption_pos": cap,
+                        "clock_pos": other,
+                        "date_pos": other,
+                    }
                     api.put(f"{server}/api/settings", json=want)
                     o = _fit(
                         chrome,
-                        lambda o: o["cell"] == f"cell-{cap}"
-                        and o["clockCell"] == o["dateCell"] == f"cell-{other}"
-                        and o["size"] == f"{size}vh",
+                        lambda o, cap=cap, other=other, size=size: (
+                            o["cell"] == f"cell-{cap}"
+                            and o["clockCell"] == o["dateCell"] == f"cell-{other}"
+                            and o["size"] == f"{size}vh"
+                        ),
                     )
                     box = o["caption"]
                     assert box["left"] >= 0 and box["top"] >= 0, (want, o)
@@ -451,7 +475,12 @@ def test_caption_never_runs_under_clock_date_or_cover(chrome, server, monkeypatc
                     assert o["font"] >= min(set_px, max(0.6 * set_px, 0.03 * h)) - 0.5, (want, o)
     api.put(
         f"{server}/api/settings",
-        json={"caption_size": 5, "caption_pos": "bottom-left", "clock_pos": "bottom-right", "date_pos": "bottom-right"},
+        json={
+            "caption_size": 5,
+            "caption_pos": "bottom-left",
+            "clock_pos": "bottom-right",
+            "date_pos": "bottom-right",
+        },
     )
     chrome.size(1024, 600)
     api.patch(f"{server}/api/photos/{p['id']}", json={"caption": "Beach day with Nana"})
@@ -460,7 +489,12 @@ def test_caption_never_runs_under_clock_date_or_cover(chrome, server, monkeypatc
     assert short["lines"] == 1 and abs(short["font"] - 30) < 0.5, short
     api.put(
         f"{server}/api/settings",
-        json={"caption_size": 12, "caption_pos": "bottom-center", "clock_pos": "bottom-left", "date_pos": "bottom-right"},
+        json={
+            "caption_size": 12,
+            "caption_pos": "bottom-center",
+            "clock_pos": "bottom-left",
+            "date_pos": "bottom-right",
+        },
     )
     api.patch(f"{server}/api/photos/{p['id']}", json={"caption": long_text})
     chrome.send("Page.navigate", {"url": f"{server}/"})
@@ -472,7 +506,9 @@ def test_caption_never_runs_under_clock_date_or_cover(chrome, server, monkeypatc
     api.put(f"{server}/api/settings", json=stack)
     api.patch(f"{server}/api/photos/{p['id']}", json={"caption": "Beach day with Nana"})
     chrome.send("Page.navigate", {"url": f"{server}/"})
-    whole = _fit(chrome, lambda o: not o["cover"]["hidden"] and o["text"] and o["clock"]["bottom"] > 0)
+    whole = _fit(
+        chrome, lambda o: not o["cover"]["hidden"] and o["text"] and o["clock"]["bottom"] > 0
+    )
     assert whole["text"] == "Beach day with Nana" and whole["lines"] == 1, whole
     assert abs(whole["font"] - 30) < 0.5, whole
     for name in ("clock", "date", "cover"):

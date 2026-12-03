@@ -216,3 +216,19 @@ def test_soloist_runs_a_command_only_while_the_board_is_active(server, monkeypat
     status, _ = call(url + "/soloist", "POST", {"command": "next"})
     assert status == 409
     assert ran[2:] == [["now", "--json"]]
+
+
+def test_reboot_that_hangs_or_cannot_run_still_answers(server, monkeypatch):
+    url, _ = server
+    errors = [
+        helperd.subprocess.TimeoutExpired("sudo", helperd.REBOOT_TIMEOUT_S),
+        FileNotFoundError("sudo"),
+    ]
+
+    def run(cmd, **kw):
+        assert cmd == helperd.REBOOT
+        raise errors.pop(0)
+
+    monkeypatch.setattr(helperd.subprocess, "run", run)
+    for _ in range(2):
+        assert call(url + "/reboot", "POST", {}) == (500, {"rebooting": False})
