@@ -384,3 +384,18 @@ def test_no_active_device_on_a_command_is_not_logged(board, fake, caplog):
     with caplog.at_level("WARNING"):
         assert board.post("/api/spotify/next").status_code == 409
     assert [r for r in caplog.records if r.name == "app.routes_spotify"] == []
+
+
+def test_spotify_timeout_on_a_command_is_503_and_logged(board, fake, monkeypatch, caplog):
+    def timeout(method, url, headers, body):
+        if "/me/player/next" in url:
+            raise TimeoutError("timed out")
+        return fake(method, url, headers, body)
+
+    monkeypatch.setattr(spotify, "fetch", timeout)
+    with caplog.at_level("WARNING"):
+        r = board.post("/api/spotify/next")
+    assert r.status_code == 503
+    assert r.json() == {"detail": "spotify unreachable"}
+    lines = [x.getMessage() for x in caplog.records if x.name == "app.routes_spotify"]
+    assert len(lines) == 1 and "unreachable" in lines[0] and "timed out" in lines[0]
