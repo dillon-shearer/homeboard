@@ -223,11 +223,6 @@ def wait_grid(cdp: Cdp, base: str) -> None:
 def shoot(chrome: str, base: str, width: int, height: int, out: Path, profile: Path) -> None:
     with open_page(chrome, profile, width, height) as cdp:
         wait_grid(cdp, base)
-        cdp.wait(
-            "document.getElementById('clock-size').value !== '' && "
-            "!!document.querySelector('input[name=\"clock_pos\"]:checked')",
-            "the clock and caption settings",
-        )
         time.sleep(0.3)
         capture(cdp, out, width, full=True)
 
@@ -260,7 +255,7 @@ def drive_menu(chrome: str, base: str, out: Path, profile: Path) -> None:
         cdp.eval(f"{first}.querySelector('button.tile-open').click()")
         cdp.wait("!document.getElementById('photo-dialog').hidden", "the photo window")
         labels = cdp.eval(
-            "[...document.querySelectorAll('#photo-edit button')].map(b => b.textContent)"
+            "[...document.querySelectorAll('#photo-edit .buttons button')].map(b => b.textContent)"
         )
         if labels != ["Save", "Cancel", "Delete"]:
             sys.exit(f"photo window buttons are {labels}")
