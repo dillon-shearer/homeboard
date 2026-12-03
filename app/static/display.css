@@ -244,7 +244,7 @@ html, body {
 .cp-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto auto;
   gap: 12px;
   min-height: 0;
   overflow: hidden;
@@ -256,7 +256,7 @@ html, body {
 
 .cp-side {
   grid-column: 2;
-  grid-row: 1 / span 2;
+  grid-row: 1 / span 3;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -370,9 +370,15 @@ html, body {
   padding-right: 20px;
 }
 
-.cp-now {
+.cp-now, .cp-photos {
   grid-column: 1;
   min-width: 0;
+}
+
+.cp-photo-note {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .cp-now-line {
