@@ -742,9 +742,33 @@ p1 = q.move(0, 2); p2 = q.move(0, 1);
 await p1; await p2;
 globalThis.fetch = realFetch;
 out.firstOk = titles();
+
+reset();
+const server = { songs: [full.songs[1], full.songs[2], full.songs[0]] };
+const r = P.queueEdit({
+  list: function () { return list; },
+  set: function (v) { list = v; },
+  render: function () {},
+  note: function () {},
+  refetch: function () {
+    const since = r.version();
+    return Promise.resolve().then(function () { if (since === r.version()) list = server; });
+  },
+});
+hit = 0;
+globalThis.fetch = function (url, opts) {
+  hit++;
+  if (hit === 2) return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({}); } });
+  return realFetch(url, opts);
+};
+p1 = r.move(0, 1); p2 = r.move(0, 2); const p3 = r.move(0, 1);
+await p1; await p2; await p3;
+globalThis.fetch = realFetch;
+out.failOkFail = titles();
 console.log(JSON.stringify(out));
 """)
     assert out["moves"] == ["A", "B", "C"]
     assert out["removeMove"] == ["A", "B", "C"]
     assert out["single"] == [["A", "B", "C"], 1]
     assert out["firstOk"] == ["B", "C", "A"]
+    assert out["failOkFail"] == ["B", "C", "A"]
