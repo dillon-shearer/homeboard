@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app import events, spotify
 from app.main import create_app
-from tests.test_spotify import FakeSpotify
+from tests.test_spotify import PLAYER, FakeSpotify
 
 
 def test_subscriber_that_never_reads_holds_a_bounded_queue():
@@ -98,3 +98,18 @@ def test_newer_settle_wakes_the_sleeping_worker(linked, monkeypatch):
     worker[0].join(1)
     assert not worker[0].is_alive()
     assert fake.count("GET", "/me/player") == 1
+
+
+def test_settle_worker_recovers_after_an_unexpected_error(linked, monkeypatch):
+    data_dir, fake = linked
+    monkeypatch.setattr(spotify, "SETTLE_S", (0.01,))
+    fake.routes[("GET", "/me/player")] = RuntimeError("odd reply")
+    spotify.settle(data_dir, lambda name: None, ())
+    for t in _workers():
+        t.join(2)
+    fake.routes[("GET", "/me/player")] = (200, PLAYER)
+    seen = []
+    spotify.settle(data_dir, seen.append, ())
+    for t in _workers():
+        t.join(2)
+    assert seen == ["spotify_changed"]

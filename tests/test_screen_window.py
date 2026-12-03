@@ -202,7 +202,9 @@ def test_phone_screen_window_adds_spotify_with_all_sizes(chrome, server):
 
 @needs_chrome
 def test_start_window_and_about_fit_320_wide(chrome, server):
-    api.post(f"{server}/api/screens", json={"name": "Supercalifragilisticexpialidocious screen name"})
+    api.post(
+        f"{server}/api/screens", json={"name": "Supercalifragilisticexpialidocious screen name"}
+    )
     chrome.touch(True, 5)
     chrome.size(320, 800)
     chrome.send("Page.navigate", {"url": f"{server}/admin"})
@@ -223,13 +225,17 @@ def test_start_polls_status_once_and_not_while_hidden(chrome, server):
     chrome.size(412, 900)
     chrome.send("Page.navigate", {"url": f"{server}/admin"})
     polls = "performance.getEntriesByType('resource').filter(e => e.name.endsWith('/api/status')).length"
-    _wait(lambda: chrome.eval("document.getElementById('photo-count').textContent !== 'Loading...'"))
+    _wait(
+        lambda: chrome.eval("document.getElementById('photo-count').textContent !== 'Loading...'")
+    )
     _wait(lambda: chrome.eval("window.__inflight === 0"))
     before = chrome.eval(polls)
     chrome.run("__test.tick(10000)")
     _wait(lambda: chrome.eval("window.__inflight === 0"))
     once = chrome.eval(polls) - before
-    chrome.eval("Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true})")
+    chrome.eval(
+        "Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true})"
+    )
     chrome.run("__test.tick(10000)")
     hidden = chrome.eval(polls) - before - once
     assert before == 1 and once == 1 and hidden == 0

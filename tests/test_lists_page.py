@@ -456,7 +456,9 @@ def test_calendar_month_row_stays_on_one_line(chrome, server):
 @needs_chrome
 def test_lists_page_and_windows_fit_320_wide(chrome, server):
     with api_at(server) as c:
-        shop = c.post("/api/lists", json={"name": "Supercalifragilisticexpialidocious shopping"}).json()
+        shop = c.post(
+            "/api/lists", json={"name": "Supercalifragilisticexpialidocious shopping"}
+        ).json()
         for t in ("milk", "Supercalifragilisticexpialidociousandmorewordswithoutanyspaces"):
             c.post(f"/api/lists/{shop['id']}/items", json={"text": t})
     chrome.touch(True, 5)

@@ -523,7 +523,9 @@ def test_settings_speaker_recovers_without_visibility_change(chrome, server, mon
         ),
     )
     chrome.send("Page.navigate", {"url": server + "/admin/settings"})
-    chrome.wait("document.getElementById('speaker-state')?.textContent === 'Sound service not running'")
+    chrome.wait(
+        "document.getElementById('speaker-state')?.textContent === 'Sound service not running'"
+    )
     chrome.wait("__test.heard('hello') > 0 && window.__inflight === 0")
     healthy[0] = True
     chrome.run("__test.tick(5000)")
