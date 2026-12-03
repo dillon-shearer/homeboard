@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -1292,6 +1293,8 @@ class FakeSpotify:
         self.calls = []
         self.fail = {}
         self.connected = False
+        self.gate = threading.Event()
+        self.gate.set()
 
     def now_playing(self, data_dir, fresh=False):
         self.calls.append(("GET", "/api/spotify/now?fresh=1" if fresh else "/api/spotify/now"))
@@ -1310,9 +1313,16 @@ class FakeSpotify:
         }[path]
         method = "PUT" if method == "PUT" and name not in ("play", "pause") else "POST"
         self.calls.append((method, f"/api/spotify/{name}", query))
-        if name in self.fail:
-            raise spotify.SpotifyError(409, self.fail[name])
+        assert self.gate.wait(30)
+        self._fail(name)
         return {"linked": True, "ok": True}
+
+    def _fail(self, name):
+        if name in self.fail:
+            fail = self.fail[name]
+            if isinstance(fail, int):
+                raise spotify.SpotifyError(fail, "nope")
+            raise spotify.SpotifyError(409, fail)
 
     def queue_reply(self, data_dir):
         self.calls.append(("GET", "/api/spotify/queue"))
@@ -1320,11 +1330,22 @@ class FakeSpotify:
 
     def play_playlist(self, data_dir, playlist_id):
         self.calls.append(("POST", "/api/spotify/play-playlist", playlist_id))
+        assert self.gate.wait(30)
+        self._fail("play-playlist")
         return {"linked": True, "ok": True}
 
     def play_here(self, data_dir):
         self.calls.append(("POST", "/api/spotify/play-here", None))
+        assert self.gate.wait(30)
+        self._fail("play-here")
         return {"linked": True, "ok": True}
+
+    def jump(self, data_dir, uri, index):
+        self.calls.append(("POST", "/api/spotify/queue/jump", uri))
+        assert self.gate.wait(30)
+        self._fail("jump")
+        songs = self.queue["songs"][index + 1 :]
+        return {"linked": True, "now": None, "songs": songs, "edited": True}
 
     def helper(self, method, path, timeout=None):
         self.calls.append((method, "/api/sound" + path))
@@ -1350,6 +1371,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(spotify, "play_playlist", fake_api.play_playlist)
     monkeypatch.setattr(spotify, "play_here", fake_api.play_here)
     monkeypatch.setattr(spotify, "queue", fake_api.queue_reply)
+    monkeypatch.setattr(spotify, "jump", fake_api.jump)
     monkeypatch.setattr(routes_sound, "helper", fake_api.helper)
     return fake_api
 
@@ -1589,6 +1611,7 @@ def test_spotify_taps_send_controls(chrome, server, fake, tmp_path):
     _sp_card(chrome, "Music 2x2", lambda o: o["msg"] is None)
 
     fake.now = _playing(duration_ms=200000, shuffle=False, repeat="off")
+    events.publish("spotify_changed")
     _sp_card(chrome, "Music 2x2", lambda o: o["total"] == "3:20")
     chrome.wait("window.__inflight === 0")
     chrome.eval("window.__sent = []")
@@ -1675,3 +1698,144 @@ def test_spotify_polls_only_while_shown_and_visible(chrome, server, fake):
     chrome.eval(SP_HIDE % "visible")
     _sp_until(lambda: polls() > hidden, "polling to resume")
     assert fake.sent("GET", "/api/spotify/queue") == []
+
+
+SP_DOWN = """JSON.stringify([...document.querySelectorAll('.sp .down')].map(b =>
+  b.getAttribute('data-sp') || b.getAttribute('data-playlist')))"""
+
+
+@needs_chrome
+def test_spotify_taps_show_on_the_card_before_the_reply(chrome, server, fake):
+    ids = _sp_setup(server)
+    gate = fake.gate
+    chrome.size(1024, 600)
+    _show_screen(server, ids[(2, 2)])
+    chrome.send("Page.navigate", {"url": f"{server}/tv"})
+    texts = [f"{q['title']} - {q['artist']}" for q in SP_QUEUE]
+    first = _sp_card(chrome, "Music 2x2", lambda o: o["queue"] == texts and o["toggle"] == "Pause")
+
+    def held(selector, ready):
+        chrome.wait("window.__inflight === 0")
+        gate.clear()
+        _sp_tap(chrome, selector)
+        return _sp_card(chrome, "Music 2x2", ready)
+
+    def now_polled(change):
+        polled = len(fake.sent("GET", "/api/spotify/now"))
+        change()
+        events.publish("spotify_changed")
+        _sp_until(lambda: len(fake.sent("GET", "/api/spotify/now")) > polled, "the next poll")
+        chrome.wait("window.__inflight <= 1")
+
+    skipped = held('[data-sp="next"]', lambda o: o["track"] == "Paper Boats")
+    now_polled(lambda: None)
+    lagging = _sp_card(chrome, "Music 2x2", lambda o: True)
+    gate.set()
+    chrome.wait("window.__inflight === 0")
+    now_polled(lambda: None)
+    still = _sp_card(chrome, "Music 2x2", lambda o: True)
+    now_polled(
+        lambda: setattr(fake, "now", _playing(track="Night Bus Home", artist="The Lanterns"))
+    )
+    real = _sp_card(chrome, "Music 2x2", lambda o: o["track"] == "Night Bus Home")
+
+    fake.fail["next"] = 502
+    now_polled(lambda: None)
+    shown = _sp_card(chrome, "Music 2x2", lambda o: len(o["queue"]) == 3)
+    instant = held('[data-sp="next"]', lambda o: o["track"] == "Paper Boats")
+    gate.set()
+    failed = _sp_card(chrome, "Music 2x2", lambda o: o["msg"] == "Could not reach Spotify")
+    del fake.fail["next"]
+
+    jumped = held(
+        '.sp-queue [data-index="2"] [data-sp="jump"]', lambda o: o["track"] == "Corner Shop"
+    )
+    gate.set()
+    chrome.wait("window.__inflight === 0")
+
+    back = held('[data-sp="previous"]', lambda o: o["msg"] == "Starting...")
+    back_down = _json(chrome, SP_DOWN)
+    fake.fail["previous"] = 502
+    gate.set()
+    back_failed = _sp_card(chrome, "Music 2x2", lambda o: o["msg"] == "Could not reach Spotify")
+    back_up = _json(chrome, SP_DOWN)
+    del fake.fail["previous"]
+
+    toggle = held('[data-sp="toggle"]', lambda o: o["toggle"] == "Play")
+    gate.set()
+    chrome.wait("window.__inflight === 0")
+
+    _sp_tap(chrome, '[data-tab="playlists"]')
+    playlist = held('[data-playlist="pl-kids"]', lambda o: o["msg"] == "Starting...")
+    playlist_down = _json(chrome, SP_DOWN)
+    gate.set()
+    chrome.wait("window.__inflight === 0")
+    _sp_tap(chrome, '[data-tab="queue"]')
+
+    now_polled(lambda: setattr(fake, "queue", {"linked": True, "now": None, "songs": []}))
+    _sp_card(
+        chrome, "Music 2x2", lambda o: o["queue"] == ["Nothing in the queue. Pick a playlist."]
+    )
+    blind = held('[data-sp="next"]', lambda o: o["msg"] == "Starting...")
+    blind_down = _json(chrome, SP_DOWN)
+    gate.set()
+    chrome.wait("window.__inflight === 0")
+
+    now_polled(lambda: setattr(fake, "now", _playing(device="Kitchen", on_board=False, cover=None)))
+    chrome.wait("!!document.querySelector('[data-sp=\"here\"]')")
+    here = held('[data-sp="here"]', lambda o: o["msg"] == "Starting...")
+    here_down = _json(chrome, SP_DOWN)
+    layouts = {"2x2": layout_problems(chrome, "body")}
+    for (w, h), screen in ids.items():
+        if (w, h) == (2, 2):
+            continue
+        _show_screen(server, screen)
+        _sp_card(chrome, f"Music {w}x{h}", lambda o: o["msg"] == "Starting...")
+        layouts[f"{w}x{h}"] = layout_problems(chrome, "body")
+    gate.set()
+    chrome.wait("window.__inflight === 0")
+
+    assert first["track"] == "Here Comes the Sun"
+    assert skipped["artist"] == "Juniper Vale" and skipped["queue"] == texts[1:]
+    assert skipped["elapsed"] == "0:00" and skipped["toggle"] == "Pause"
+    assert lagging["track"] == "Paper Boats" and still["track"] == "Paper Boats"
+    assert real["artist"] == "The Lanterns"
+    assert instant["queue"] == shown["queue"][1:]
+    assert failed["track"] == "Night Bus Home" and failed["artist"] == "The Lanterns"
+    assert failed["queue"] == shown["queue"]
+    assert jumped["artist"] == "Mara Finch"
+    assert back["msg"] == "Starting..." and back_down == ["previous"] and back_up == []
+    assert back_failed["msg"] == "Could not reach Spotify"
+    assert toggle["toggle"] == "Play"
+    assert playlist["msg"] == "Starting..." and playlist_down == ["pl-kids"]
+    assert blind["msg"] == "Starting..." and blind_down == ["next"]
+    assert here_down == ["here"] and here["msg"] == "Starting..."
+    assert layouts == {"2x2": [], "2x1": [], "1x2": [], "1x1": []}
+    assert chrome.eval("window.__errors") == []
+
+
+@needs_chrome
+def test_spotify_starting_shows_beside_undo(chrome, server, fake, monkeypatch):
+    def remove(data_dir, uri, index):
+        return {"linked": True, "now": None, "songs": [s for s in SP_QUEUE if s["uri"] != uri]}
+
+    monkeypatch.setattr(spotify, "remove", remove)
+    ids = _sp_setup(server, [(2, 2)])
+    chrome.size(1024, 600)
+    _show_screen(server, ids[(2, 2)])
+    chrome.send("Page.navigate", {"url": f"{server}/tv"})
+    _sp_card(chrome, "Music 2x2", lambda o: len(o["queue"]) == 3)
+    _sp_tap(chrome, '.sp-queue [data-index="0"] [data-sp="remove"]')
+    _sp_card(chrome, "Music 2x2", lambda o: (o["msg"] or "").startswith("Removed"))
+    chrome.wait("window.__inflight === 0")
+    fake.gate.clear()
+    _sp_tap(chrome, '[data-sp="previous"]')
+    line = _sp_card(chrome, "Music 2x2", lambda o: (o["msg"] or "").startswith("Starting..."))
+    down = _json(chrome, SP_DOWN)
+    undo = chrome.eval("!!document.querySelector('.sp-undo-line [data-sp=\"undo\"]')")
+    problems = layout_problems(chrome, "body")
+    fake.gate.set()
+    chrome.wait("window.__inflight === 0")
+    assert "Removed Paper Boats." in line["msg"] and undo and down == ["previous"]
+    assert problems == []
+    assert chrome.eval("window.__errors") == []

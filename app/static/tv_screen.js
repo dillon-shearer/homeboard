@@ -933,9 +933,10 @@
       if (here) (row || controls.appendChild(el("div", "sp-transport"))).appendChild(playHere());
       box.appendChild(info);
     }
-    var msg = sp.note || staleText(now);
+    var msg = sp.note || sp.starting || staleText(now);
     if (sp.removed && !sp.note) {
       var line = box.appendChild(el("p", "sp-msg sp-undo-line"));
+      if (sp.starting) line.appendChild(el("span", "sp-starting", sp.starting));
       line.appendChild(el("span", "sp-name", sp.removed));
       line.appendChild(spotButton("undo", "Undo", null, "Undo"));
     } else if (msg) {
@@ -982,6 +983,14 @@
     });
   }
 
+  function showPressed(body, key) {
+    Array.prototype.forEach.call(body.querySelectorAll("[data-sp], [data-playlist]"), function (b) {
+      var mine = b.hasAttribute("data-playlist") ? "playlist:" + b.getAttribute("data-playlist") :
+        b.getAttribute("data-sp");
+      b.classList.toggle("down", !!key && mine === key);
+    });
+  }
+
   function renderSpotify(card, widget, ctx) {
     var sp = ctx.spotify || {};
     var now = sp.now;
@@ -991,7 +1000,8 @@
     var sig = JSON.stringify([layout, kind, kind === "unlinked" || !now ? null : [now.track, now.artist, now.cover,
       now.duration_ms, typeof now.volume === "number", now.device, !!now.on_board, staleText(now)],
       full ? [sp.shown || [], speakerOn(sp.sound), !!sp.connecting, sp.queue || null,
-        now ? [now.album || null, playingPlaylist(now)] : null] : null, sp.note || null, sp.removed || null]);
+        now ? [now.album || null, playingPlaylist(now)] : null] : null, sp.note || null, sp.removed || null,
+      sp.starting || null]);
     var body = card.querySelector(".sp");
     var held = (sp.dragging && modesOn(now) && body && body.querySelector(".sp-seek")) ||
       (sp.queueHeld && body && body.querySelector(".sp-queue .held"));
@@ -1009,6 +1019,7 @@
       restoreListScroll(card, body);
     }
     showTab(card, body, sp.tab);
+    showPressed(body, sp.pressed);
     var slider = body.querySelector(".sp-volslider");
     if (slider && typeof now.volume === "number") slider.value = String(now.volume);
     showModes(body, now);
@@ -1232,6 +1243,28 @@
     },
   });
 
+  var spotTransport = P.transport({
+    now: function () {
+      return spot.now;
+    },
+    since: function () {
+      return Date.now() - spot.at;
+    },
+    set: function (now) {
+      spot.now = now;
+      spot.at = Date.now();
+      renderSpotifyCards();
+    },
+    render: renderSpotifyCards,
+    list: function () {
+      return spotifyWidgets().some(isFull) ? spot.queue : null;
+    },
+    setList: function (reply) {
+      spot.queue = reply;
+      renderSpotifyCards();
+    },
+  });
+
   function context() {
     var now = new Date();
     return {
@@ -1251,6 +1284,8 @@
         dragging: spotModes.dragging(),
         queueHeld: queueEdit.dragging(),
         removed: queueEdit.removed(),
+        pressed: spotTransport.pressed(),
+        starting: spotTransport.starting(),
       },
       listNote: listFail,
       now: now,
@@ -1379,7 +1414,7 @@
     var jobs = [getJSON("/api/spotify/now").then(function (now) {
       if (seq !== spot.seq) return;
       spot.fails = now.stale ? spot.fails + 1 : 0;
-      spot.now = spotModes.hold(volumeChain.hold(now));
+      spot.now = spotTransport.hold(spotModes.hold(volumeChain.hold(now)));
       spot.at = Date.now();
     }, function () {
       if (seq !== spot.seq) return;
@@ -1402,7 +1437,7 @@
     if (extra || (full && withQueue === true)) {
       var since = queueEdit.version();
       jobs.push(getJSON("/api/spotify/queue").then(function (queue) {
-        if (seq === spot.seq) spot.queue = queueEdit.hold(queue, since);
+        if (seq === spot.seq) spot.queue = spotTransport.holdQueue(queueEdit.hold(queue, since));
       }));
     }
     spot.polls++;
@@ -1488,7 +1523,10 @@
   function spotifyTap(btn) {
     var now = spot.now || {};
     if (btn.hasAttribute("data-playlist")) {
-      spotifyCall("POST", "/api/spotify/play-playlist", { id: btn.getAttribute("data-playlist") });
+      var id = btn.getAttribute("data-playlist");
+      spotTransport.start("playlist:" + id, function () {
+        return spotifyCall("POST", "/api/spotify/play-playlist", { id: id });
+      });
       return;
     }
     var action = btn.getAttribute("data-sp");
@@ -1500,7 +1538,8 @@
     } else if (action === "jump" || action === "remove") {
       var row = btn.closest("[data-index]");
       var index = row ? Number(row.getAttribute("data-index")) : -1;
-      if (action === "jump") queueEdit.jump(index);
+      var songs = spot.queue && Array.isArray(spot.queue.songs) ? spot.queue.songs : [];
+      if (action === "jump") spotTransport.jump(songs[index], function () { return queueEdit.jump(index); });
       else queueEdit.remove(index);
     } else if (action === "undo") {
       queueEdit.undo();
@@ -1510,10 +1549,14 @@
       now.playing = !playing;
       spot.at = Date.now();
       spotifyCall("POST", playing ? "/api/spotify/pause" : "/api/spotify/play");
-    } else if (action === "here") {
-      spotifyCall("POST", "/api/spotify/play-here");
-    } else if (action === "previous" || action === "next") {
-      spotifyCall("POST", "/api/spotify/" + action);
+    } else if (action === "here" || action === "previous") {
+      spotTransport.start(action, function () {
+        return spotifyCall("POST", action === "here" ? "/api/spotify/play-here" : "/api/spotify/previous");
+      });
+    } else if (action === "next") {
+      spotTransport.next(function () {
+        return spotifyCall("POST", "/api/spotify/next");
+      });
     } else if (action === "vol-down" || action === "vol-up") {
       if (btn.disabled || typeof now.volume !== "number") return;
       volumeTap(action === "vol-up" ? VOLUME_STEP : -VOLUME_STEP);

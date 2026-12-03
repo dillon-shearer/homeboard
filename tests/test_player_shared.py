@@ -505,3 +505,192 @@ console.log(JSON.stringify([seen, held, n.progress_ms, calls.map(function (c) { 
         '{"mode":"off"}',
         '{"ms":100000}',
     ]
+
+
+@needs_node
+def test_transport_shows_taps_at_once_goes_back_on_failure_and_holds_a_lagging_reply():
+    out = _node("""
+const old = { linked: true, track: "Old", artist: "A", album: "X", cover: "c0", duration_ms: 100000,
+  progress_ms: 5000, playing: true, volume: 40 };
+let n = old;
+let list = { songs: [{ uri: "u1", title: "New", artist: "B", cover: "c1", duration_ms: 90000 },
+  { uri: "u2", title: "Two", artist: "C" }] };
+let renders = 0;
+const t = P.transport({
+  now: function () { return n; },
+  since: function () { return 0; },
+  set: function (v) { n = v; },
+  render: function () { renders++; },
+  list: function () { return list; },
+  setList: function (v) { list = v; },
+});
+function held() {
+  let answer;
+  const p = new Promise(function (r) { answer = r; });
+  return { request: function () { return p; }, answer: answer };
+}
+const out = {};
+const frozen = Date.now();
+const realNow = Date.now;
+Date.now = function () { return frozen; };
+let r = held();
+const done = t.next(r.request);
+out.instant = [n.track, n.artist, n.cover, n.duration_ms, n.progress_ms, n.playing, n.volume,
+  list.songs.map(function (s) { return s.title; })];
+r.answer(false);
+await done;
+out.failed = [n.track, n.artist, n.progress_ms, list.songs.length];
+Date.now = realNow;
+r = held();
+const ok = t.next(r.request);
+r.answer(true);
+await ok;
+out.lagging = t.hold(Object.assign({}, old, { volume: 30 }));
+out.lagging = [out.lagging.track, out.lagging.volume];
+out.queue = t.holdQueue({ songs: [{ uri: "u1" }, { uri: "u2" }] }).songs.map(function (s) { return s.uri; });
+out.fresh = t.hold(Object.assign({}, old, { track: "Real" })).track;
+out.after = t.hold(old).track;
+r = held();
+const back = t.start("previous", r.request);
+out.pending = [t.pressed(), t.starting()];
+r.answer(false);
+await back;
+out.cleared = [t.pressed(), t.starting()];
+r = held();
+const here = t.start("here", r.request);
+r.answer(true);
+await here;
+out.answered = [t.pressed(), t.starting()];
+t.hold(old);
+out.polled = [t.pressed(), t.starting()];
+list = { songs: [] };
+r = held();
+const blind = t.next(r.request);
+out.blind = [n.track, t.pressed(), t.starting()];
+r.answer(true);
+await blind;
+list = { songs: [{ uri: "u3", title: "Three", artist: "D", duration_ms: 90000 }] };
+n = old;
+r = held();
+const skip = t.next(r.request);
+r.answer(true);
+await skip;
+n = Object.assign({}, n, { playing: false, progress_ms: 7000 });
+const paused = t.hold(Object.assign({}, old));
+out.paused = [paused.track, paused.playing, paused.progress_ms];
+n = paused;
+r = held();
+const prev = t.start("previous", r.request);
+r.answer(true);
+await prev;
+out.back = [t.hold(Object.assign({}, old)).track, t.starting()];
+n = old;
+list = { songs: [{ uri: "u3", title: "Three", artist: "D", duration_ms: 90000 }] };
+r = held();
+const skip2 = t.next(r.request);
+r.answer(true);
+await skip2;
+r = held();
+const prev2 = t.start("previous", r.request);
+r.answer(false);
+await prev2;
+out.backFailed = [n.track, t.hold(Object.assign({}, old)).track, t.starting()];
+t.hold(Object.assign({}, old, { track: "Real" }));
+n = old;
+list = { songs: [{ uri: "u4", title: "One", artist: "E" }, { uri: "u5", title: "Five", artist: "F" }] };
+r = held();
+const one = t.next(r.request);
+r.answer(true);
+await one;
+r = held();
+const five = t.next(r.request);
+r.answer(false);
+await five;
+out.secondFailed = [n.track, t.hold(Object.assign({}, old)).track];
+console.log(JSON.stringify(out));
+""")
+    assert out["instant"] == ["New", "B", "c1", 90000, 0, True, 40, ["Two"]]
+    assert out["failed"] == ["Old", "A", 5000, 2]
+    assert out["lagging"] == ["New", 30]
+    assert out["queue"] == ["u2"]
+    assert out["fresh"] == "Real" and out["after"] == "Old"
+    assert out["pending"] == ["previous", "Starting..."]
+    assert out["cleared"] == [None, None]
+    assert out["answered"] == ["here", "Starting..."]
+    assert out["polled"] == [None, None]
+    assert out["blind"] == ["New", "next", "Starting..."]
+    assert out["paused"] == ["Three", False, 7000]
+    assert out["back"] == ["Old", None]
+    assert out["backFailed"] == ["Three", "Three", None]
+    assert out["secondFailed"] == ["One", "One"]
+
+
+@needs_node
+def test_transport_overlapping_taps_that_fail_go_back_to_the_song_and_queue_before_them():
+    out = _node("""
+const A = { linked: true, track: "A", artist: "a", duration_ms: 100000, progress_ms: 5000, playing: false };
+const full = { songs: [{ uri: "b", title: "B" }, { uri: "c", title: "C" }, { uri: "d", title: "D" }] };
+let n, list;
+const t = P.transport({
+  now: function () { return n; },
+  set: function (v) { n = v; },
+  render: function () {},
+  list: function () { return list; },
+  setList: function (v) { list = v; },
+});
+function held() {
+  let answer;
+  const p = new Promise(function (r) { answer = r; });
+  return { request: function () { return p; }, answer: answer };
+}
+function titles() { return list.songs.map(function (s) { return s.title; }); }
+function reset() { n = A; list = full; t.hold(Object.assign({}, A, { track: "Other" })); n = A; }
+const out = {};
+const realNow = Date.now;
+
+reset();
+let r1 = held(), r2 = held();
+let p1 = t.next(r1.request), p2 = t.next(r2.request);
+out.shown = [n.track, titles()];
+r1.answer(false);
+await p1;
+r2.answer(false);
+await p2;
+out.bothFailed = [n.track, titles(), t.hold(A).track];
+Date.now = function () { return realNow() + 60000; };
+out.later = t.hold(A).track;
+Date.now = realNow;
+
+reset();
+r1 = held(); r2 = held();
+p1 = t.next(r1.request); p2 = t.next(r2.request);
+r1.answer(true);
+await p1;
+r2.answer(false);
+await p2;
+out.secondFailed = [n.track, titles(), t.hold(A).track];
+Date.now = function () { return realNow() + 6000; };
+out.holdEnds = t.hold(A).track;
+Date.now = realNow;
+
+reset();
+r1 = held(); r2 = held();
+p1 = t.next(r1.request);
+const beforeJump = list;
+list = { songs: list.songs.slice(1) };
+p2 = t.jump(beforeJump.songs[0], r2.request);
+out.jumped = n.track;
+r1.answer(false);
+await p1;
+list = beforeJump;
+r2.answer(false);
+await p2;
+out.nextThenJump = [n.track, titles(), t.hold(A).track];
+console.log(JSON.stringify(out));
+""")
+    assert out["shown"] == ["C", ["D"]]
+    assert out["bothFailed"] == ["A", ["B", "C", "D"], "A"]
+    assert out["later"] == "A"
+    assert out["secondFailed"] == ["B", ["C", "D"], "B"]
+    assert out["holdEnds"] == "A"
+    assert out["nextThenJump"] == ["A", ["B", "C", "D"], "A"]
