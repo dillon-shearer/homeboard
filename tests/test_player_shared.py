@@ -530,6 +530,9 @@ function held() {
   return { request: function () { return p; }, answer: answer };
 }
 const out = {};
+const frozen = Date.now();
+const realNow = Date.now;
+Date.now = function () { return frozen; };
 let r = held();
 const done = t.next(r.request);
 out.instant = [n.track, n.artist, n.cover, n.duration_ms, n.progress_ms, n.playing, n.volume,
@@ -537,6 +540,7 @@ out.instant = [n.track, n.artist, n.cover, n.duration_ms, n.progress_ms, n.playi
 r.answer(false);
 await done;
 out.failed = [n.track, n.artist, n.progress_ms, list.songs.length];
+Date.now = realNow;
 r = held();
 const ok = t.next(r.request);
 r.answer(true);
