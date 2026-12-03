@@ -63,23 +63,23 @@ def test_empty_screen_shows_local_name_and_qr_encodes_it(pi, monkeypatch):
         return real_make(content, *args, **kwargs)
 
     monkeypatch.setattr(app.main.segno, "make", spy)
-    with pi("192.168.1.235") as client:
+    with pi("192.168.1.77") as client:
         r = client.get("/")
     assert '<div class="url">http://homeboard.local/admin</div>' in r.text
     assert encoded == ["http://homeboard.local/admin"]
 
 
 def test_empty_screen_shows_lan_ip_when_hosts_maps_hostname_to_loopback(pi):
-    with pi("192.168.1.235") as client:
+    with pi("192.168.1.77") as client:
         r = client.get("/")
-    assert '<div class="url ip">http://192.168.1.235/admin</div>' in r.text
+    assert '<div class="url ip">http://192.168.1.77/admin</div>' in r.text
 
 
 def test_status_reports_lan_ip_when_hosts_maps_hostname_to_loopback(pi):
-    with pi("192.168.1.235") as client:
+    with pi("192.168.1.77") as client:
         body = client.get("/api/status").json()
     assert body["hostname"] == "homeboard"
-    assert body["ip"] == "192.168.1.235"
+    assert body["ip"] == "192.168.1.77"
 
 
 def test_no_network_gives_empty_ip_and_no_ip_line(pi):

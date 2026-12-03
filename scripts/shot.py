@@ -483,9 +483,141 @@ def panel_main(out_dir: Path) -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def gradient_bytes(top, bottom, size) -> bytes:
+    w, h = size
+    img = Image.new("RGB", size)
+    px = img.load()
+    for y in range(h):
+        t = y / (h - 1)
+        row = tuple(round(a + (b - a) * t) for a, b in zip(top, bottom))
+        for x in range(w):
+            px[x, y] = row
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=85)
+    return buf.getvalue()
+
+
+def fake_weather(url):
+    if "geocoding" in url:
+        return {"results": [{"latitude": 40.0, "longitude": -75.0, "name": "Sampletown"}]}
+    from datetime import date, timedelta
+
+    start = date.today()
+    days = [(start + timedelta(days=i)).isoformat() for i in range(7)]
+    return {
+        "current": {"temperature_2m": 68, "weather_code": 2, "is_day": 1},
+        "daily": {
+            "time": days,
+            "weather_code": [2, 0, 3, 61, 1, 0, 2],
+            "temperature_2m_max": [72, 75, 70, 64, 69, 74, 73],
+            "temperature_2m_min": [55, 57, 54, 50, 52, 56, 58],
+            "precipitation_probability_max": [10, 0, 20, 80, 10, 0, 5],
+            "sunrise": [f"{d}T06:45" for d in days],
+            "sunset": [f"{d}T19:30" for d in days],
+        },
+    }
+
+
+def seed_readme(base: str) -> None:
+    from datetime import date, timedelta
+
+    for name, top, bottom in (
+        ("dawn.jpg", (250, 190, 120), (90, 60, 140)),
+        ("sea.jpg", (120, 200, 230), (20, 60, 120)),
+    ):
+        files = {"files": (name, gradient_bytes(top, bottom, (1200, 800)), "image/jpeg")}
+        httpx.post(f"{base}/api/photos", files=files, timeout=30).raise_for_status()
+    lists = httpx.get(f"{base}/api/lists", timeout=10).json()
+    first = lists[0]["id"]
+    httpx.patch(f"{base}/api/lists/{first}", json={"name": "Groceries"}, timeout=10).raise_for_status()
+    for text in ("Milk", "Eggs", "Bread", "Apples", "Coffee"):
+        r = httpx.post(f"{base}/api/lists/{first}/items", json={"text": text}, timeout=10)
+        r.raise_for_status()
+    today = date.today()
+    for offset, title, at in (
+        (0, "Dentist", "09:30"),
+        (1, "Soccer practice", "17:00"),
+        (3, "Book club", "19:00"),
+        (5, "Recycling day", None),
+    ):
+        body = {"title": title, "date": (today + timedelta(days=offset)).isoformat(), "time": at}
+        httpx.post(f"{base}/api/events", json=body, timeout=10).raise_for_status()
+    httpx.put(
+        f"{base}/api/settings",
+        json={"weather_location": "Sampletown", "night_dim": False, "brightness": 100},
+        timeout=10,
+    ).raise_for_status()
+
+
+def shoot_readme(chrome: str, base: str, out_dir: Path, profile: Path) -> None:
+    screens = httpx.get(f"{base}/api/screens", timeout=10).json()
+    brief = next(s["id"] for s in screens if s["name"] == "Daily Brief")
+    httpx.put(
+        f"{base}/api/settings", json={"channel": "screen", "screen_id": brief}, timeout=10
+    ).raise_for_status()
+    with open_page(chrome, profile / "board", 1024, 600) as cdp:
+        cdp.call("Page.navigate", url=f"{base}/")
+        cdp.wait(
+            "!!document.getElementById('splash') && document.getElementById('splash').hidden && "
+            "!!document.getElementById('channel').contentDocument && "
+            "document.getElementById('channel').contentDocument.readyState === 'complete' && "
+            "document.getElementById('channel').contentDocument.body.innerText.includes('Milk') && "
+            "document.getElementById('channel').contentDocument.body.innerText.includes('Dentist')",
+            "the Daily Brief screen",
+        )
+        time.sleep(1)
+        capture(cdp, out_dir / "board.png", 1024)
+        with open_page(chrome, profile / "start", 390, 844) as phone:
+            phone.call("Page.navigate", url=f"{base}/admin")
+            phone.wait("document.readyState === 'complete'", "the Start page")
+            time.sleep(1)
+            capture(phone, out_dir / "start.png", 390)
+
+
+def readme_main(out_dir: Path) -> None:
+    sys.path.insert(0, str(ROOT))
+    import uvicorn
+    from fastapi.responses import JSONResponse
+
+    from app import routes_sound, spotify, weather
+    from app.main import create_app
+
+    def helper(method, path, timeout=5):
+        return JSONResponse({"speaker": {"connected": True, "name": "Soundbar"}})
+
+    routes_sound.helper = helper
+    spotify.now_playing = lambda data_dir, fresh=False: {"linked": False}
+    weather.fetch_json = fake_weather
+    chrome = find_chrome()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="homeboard-shot-"))
+    port = free_port()
+    base = f"http://127.0.0.1:{port}"
+    server = uvicorn.Server(
+        uvicorn.Config(create_app(tmp / "data"), host="127.0.0.1", port=port, log_level="warning")
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 30
+        while not server.started:
+            if time.monotonic() > deadline:
+                sys.exit("uvicorn did not start")
+            time.sleep(0.1)
+        seed_readme(base)
+        shoot_readme(chrome, base, out_dir, tmp / "chrome")
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main() -> None:
     if len(sys.argv) == 3 and sys.argv[1] == "--control-panel":
         panel_main(Path(sys.argv[2]))
+        return
+    if len(sys.argv) == 3 and sys.argv[1] == "--readme":
+        readme_main(Path(sys.argv[2]).resolve())
         return
     chrome = find_chrome()
     SHOTS.mkdir(exist_ok=True)

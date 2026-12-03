@@ -15,7 +15,6 @@ SHARED = [
     "app/events.py",
     "app/settings.py",
     "app/migrations/*",
-    "app/*/.gitkeep",
     "app/static/manifest.webmanifest",
     "app/static/icon-512.png",
     "tests/conftest.py",

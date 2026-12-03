@@ -298,7 +298,7 @@ def test_setup_guide_explains_tunnel_and_password():
     text = read(DEPLOY / "PI_SETUP.md")
     assert "## Part 7: Use the board away from home" in text
     assert "https://one.dash.cloudflare.com/" in text
-    assert "board.datawithdillon.com" in text
+    assert "board.example.com" in text
     assert "http://127.0.0.1:8081" in text
     assert "--tunnel" in text
     assert "--new-password" in text

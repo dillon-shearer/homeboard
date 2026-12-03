@@ -22,3 +22,15 @@ data/
 __pycache__/
 .ruff_cache/
 shots/
+.remember/
+.pytest_cache/
+.mypy_cache/
+*.py[cod]
+.coverage
+htmlcov/
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
