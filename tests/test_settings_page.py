@@ -38,12 +38,20 @@ def test_brightness_slider_puts_brightness():
         const label = all["brightness-value"].textContent;
         slider.fire("change");
         await settle();
-        console.log(JSON.stringify({ label, calls }));
+        all["brightness-plus"].fire("click");
+        const stepped = all["brightness-value"].textContent;
+        await new Promise((r) => setTimeout(r, 450));
+        await settle();
+        console.log(JSON.stringify({ label, stepped, calls }));
         """,
         SETTINGS_JS,
     )
     assert r["label"] == "40%"
-    assert r["calls"] == [{"method": "PUT", "url": "/api/settings", "body": {"brightness": 40}}]
+    assert r["stepped"] == "45%"
+    assert r["calls"] == [
+        {"method": "PUT", "url": "/api/settings", "body": {"brightness": 40}},
+        {"method": "PUT", "url": "/api/settings", "body": {"brightness": 45}},
+    ]
 
 
 @needs_node
@@ -81,7 +89,7 @@ def test_restart_asks_first_then_posts_and_explains_a_missing_helper():
     assert r["cancelled"] == {"open": False, "calls": 0}
     assert r["failed"] == {
         "open": True,
-        "error": "Helper not running. The board was not restarted.",
+        "error": "Sound service not running. The board was not restarted.",
     }
     assert r["done"] == {"open": False, "state": "Home Board is restarting..."}
     assert r["calls"] == [{"method": "POST", "url": "/api/sound/reboot"}] * 2

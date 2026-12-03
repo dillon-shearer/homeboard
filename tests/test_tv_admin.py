@@ -110,7 +110,7 @@ for (const id of ["display-state", "channel-timeout", "name-dialog", "name-form"
   "screen-confirm-delete", "screen-confirm-cancel", "screen-delete-close",
   "screen-delete-backdrop", "widget-row", "widget-add", "widget-size", "widget-list-field",
   "widget-list", "widget-remove", "interval", "interval-minus", "interval-plus", "brightness",
-  "brightness-value", "restart", "restart-dialog", "restart-error", "restart-yes", "restart-no",
+  "brightness-value", "brightness-minus", "brightness-plus", "restart", "restart-dialog", "restart-error", "restart-yes", "restart-no",
   "restart-close", "restart-backdrop", "night-start", "night-end", "night-error",
   "night-brightness", "night-brightness-minus", "night-brightness-plus", "night-brightness-value",
   "day-brightness", "day-brightness-minus", "day-brightness-plus", "day-brightness-value"]) {
@@ -333,6 +333,7 @@ def test_tv_new_screen_button_posts_a_name_and_opens_the_screen_window():
         add.fire("click");
         const dialog = { open: !all["name-dialog"].hidden, value: all["name-input"].value };
         all["name-input"].value = " Hall ";
+        all["name-form"].fire("submit");
         all["name-form"].fire("submit");
         await settle();
         const names = view().filter((c) => c.edit).map((c) => c.edit[1][0]);

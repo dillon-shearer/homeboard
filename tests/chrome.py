@@ -240,6 +240,27 @@ def layout_problems(chrome, root_selector):
     return chrome.eval(f"({LAYOUT_JS})({json.dumps(root_selector)})")
 
 
+SIDEWAYS_JS = """(() => {
+  const w = innerWidth;
+  const shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  const scrolls = el => /auto|scroll/.test(getComputedStyle(el).overflowX);
+  const name = el => el.id || [...el.classList].join('.') || el.tagName.toLowerCase();
+  const bad = [];
+  if (document.documentElement.scrollWidth > w) bad.push('page is ' + document.documentElement.scrollWidth + ' wide');
+  document.querySelectorAll('body *').forEach(el => {
+    if (!shown(el)) return;
+    if (scrolls(el) && el.scrollWidth > el.clientWidth + 1) bad.push(name(el) + ' scrolls sideways');
+    const r = el.getBoundingClientRect();
+    if (r.right > w + 1 || r.left < -1) bad.push(name(el) + ' leaves the screen');
+  });
+  return bad;
+})()"""
+
+
+def phone_overflow(chrome):
+    return chrome.eval(SIDEWAYS_JS)
+
+
 def _offline(url):
     raise OSError(f"offline in tests: {url}")
 

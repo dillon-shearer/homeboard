@@ -2,16 +2,16 @@
   "use strict";
 
   var P = typeof Player !== "undefined" ? Player : require("./player.js");
+  var U = typeof Ui !== "undefined" ? Ui : require("./ui.js");
   var send = P.send;
   var getJSON = P.getJSON;
   var holdStep = P.holdStep;
-  var STATUS_MS = 10000;
   var STEP_DEBOUNCE_MS = 400;
   var BRIGHTNESS_MIN = 10;
   var BRIGHTNESS_MAX = 100;
   var RADIO_KEYS = ["fit", "clock_pos", "caption_pos", "clock_on_top", "date_pos", "date_on_top", "cover_pos", "cover_on_top"];
 
-  var NIGHT_STEP = 5;
+  var LEVEL_STEP = 5;
   var NIGHT_TIMES = { "night-start": "night_start", "night-end": "night_end" };
   var NIGHT_LEVELS = { "night-brightness": "night_brightness", "day-brightness": "day_brightness" };
 
@@ -19,6 +19,7 @@
   var sliding = false;
   var nightSliding = {};
   var rebootBusy = false;
+  var STEPPERS = { interval: "interval_s", "clock-size": "clock_size", "caption-size": "caption_size", "date-size": "date_size", "cover-size": "cover_size" };
 
   function $(id) {
     return document.getElementById(id);
@@ -51,13 +52,11 @@
 
   function renderSettings(s) {
     current = s;
-    $("interval").value = s.interval_s;
+    Object.keys(STEPPERS).forEach(function (id) {
+      if (document.activeElement !== $(id)) $(id).value = s[STEPPERS[id]];
+    });
     $("channel-timeout").value = String(s.channel_timeout_min);
     renderWeather(s);
-    $("clock-size").value = s.clock_size;
-    $("caption-size").value = s.caption_size;
-    $("date-size").value = s.date_size;
-    $("cover-size").value = s.cover_size;
     RADIO_KEYS.forEach(function (key) {
       var radios = document.querySelectorAll('input[name="' + key + '"]');
       for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === String(s[key]);
@@ -82,7 +81,7 @@
       renderSettings(s);
       return s;
     }).catch(function (err) {
-      showSettingsError(err.message + ". Try again.");
+      showSettingsError("Could not save the setting. Try again.");
       loadSettings().catch(function () {});
       return null;
     });
@@ -128,16 +127,20 @@
     holdStep($(id + "-plus"), function () { step(1); });
     input.addEventListener("input", function () {
       var raw = input.value;
-      if (raw === "") return;
-      var v = clamp(raw);
       clearTimeout(timer);
-      timer = setTimeout(function () {
-        input.value = v;
-        put(v);
-      }, STEP_DEBOUNCE_MS);
+      if (raw === "" || clamp(raw) !== Number(raw)) return;
+      timer = setTimeout(function () { put(Number(raw)); }, STEP_DEBOUNCE_MS);
     });
     input.addEventListener("change", function () {
-      if (input.value === "") input.value = current[key];
+      if (input.value === "") {
+        input.value = current[key];
+        return;
+      }
+      var v = clamp(input.value);
+      input.value = v;
+      if (v === current[key]) return;
+      clearTimeout(timer);
+      put(v);
     });
   }
 
@@ -169,11 +172,21 @@
   }
 
   function onBrightnessChange() {
+    clearTimeout(brightnessTimer);
     sliding = false;
     var v = clampBrightness($("brightness").value);
     showBrightness(v);
     if (v === current.brightness) return;
     putSettings({ brightness: v });
+  }
+
+  var brightnessTimer = null;
+
+  function stepBrightness(delta) {
+    sliding = true;
+    showBrightness(clampBrightness(Number($("brightness").value) + delta));
+    clearTimeout(brightnessTimer);
+    brightnessTimer = setTimeout(onBrightnessChange, STEP_DEBOUNCE_MS);
   }
 
   function showLevel(input, v) {
@@ -245,8 +258,8 @@
       $(id + "-value").textContent = clampBrightness(input.value) + "%";
     });
     input.addEventListener("change", put);
-    holdStep($(id + "-minus"), function () { step(-NIGHT_STEP); });
-    holdStep($(id + "-plus"), function () { step(NIGHT_STEP); });
+    holdStep($(id + "-minus"), function () { step(-LEVEL_STEP); });
+    holdStep($(id + "-plus"), function () { step(LEVEL_STEP); });
   }
 
   function openRestart() {
@@ -270,20 +283,12 @@
       $("display-state").textContent = "Home Board is restarting...";
     }).catch(function (err) {
       $("restart-error").textContent = err.message === "503"
-        ? "Helper not running. The board was not restarted."
+        ? "Sound service not running. The board was not restarted."
         : "Could not restart the board. Try again.";
       $("restart-error").hidden = false;
     }).then(function () {
       rebootBusy = false;
       $("restart-yes").disabled = false;
-    });
-  }
-
-  function loadStatus() {
-    getJSON("/api/status").then(function (s) {
-      $("display-state").textContent = s.display_connected ? "Display online" : "Display offline";
-    }).catch(function () {
-      $("display-state").textContent = "Server not reachable";
     });
   }
 
@@ -314,6 +319,8 @@
     for (var n = 0; n < checks.length; n++) checks[n].addEventListener("change", onCheckChange);
     $("brightness").addEventListener("input", onBrightnessInput);
     $("brightness").addEventListener("change", onBrightnessChange);
+    holdStep($("brightness-minus"), function () { stepBrightness(-LEVEL_STEP); });
+    holdStep($("brightness-plus"), function () { stepBrightness(LEVEL_STEP); });
     Object.keys(NIGHT_TIMES).forEach(function (id) {
       $(id).addEventListener("change", onNightTimeChange);
     });
@@ -327,10 +334,9 @@
       if (e.key === "Escape" && !$("restart-dialog").hidden) closeRestart();
     });
     loadSettings().catch(function () {
-      showSettingsError("Could not load settings");
+      showSettingsError("Could not load the settings. Try again.");
     });
-    loadStatus();
-    setInterval(loadStatus, STATUS_MS);
+    U.status();
     P.events({
       "hello": function () {
         if (everConnected) onSettingsChanged();

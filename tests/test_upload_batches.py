@@ -149,13 +149,14 @@ def test_second_batch_keeps_first_batch_rows_until_they_finish():
         await flush();
         pick([file("a.jpg"), file("b.jpg"), file("notes.txt", "text/plain")]);
         xhrFor("a.jpg").upload.onprogress({ lengthComputable: true, loaded: 1, total: 2 });
-        pick([file("c.jpg")]);
+        pick([file("c.jpg"), file("e.jpg")]);
         const during = rows();
         finish("a.jpg", 200, { uploaded: [] });
         finish("b.jpg", 413, { errors: [{ error: "too large" }] });
         await flush();
         const firstDone = { rows: rows(), closeDisabled: $("upload-close").disabled };
         finish("c.jpg", 200, { uploaded: [] });
+        finish("e.jpg", 500);
         await flush();
         const allDone = { rows: rows(), closeDisabled: $("upload-close").disabled };
         pick([file("d.jpg")]);
@@ -167,6 +168,7 @@ def test_second_batch_keeps_first_batch_rows_until_they_finish():
         {"name": "b.jpg", "state": "Waiting..."},
         {"name": "notes.txt", "state": "Only JPEG, PNG, HEIC and WebP photos"},
         {"name": "c.jpg", "state": "Waiting..."},
+        {"name": "e.jpg", "state": "Waiting..."},
     ]
     assert r["firstDone"]["closeDisabled"] is True
     assert r["firstDone"]["rows"][:3] == [
@@ -176,6 +178,10 @@ def test_second_batch_keeps_first_batch_rows_until_they_finish():
     ]
     assert r["allDone"]["closeDisabled"] is False
     assert r["allDone"]["rows"][3] == {"name": "c.jpg", "state": "Done"}
+    assert r["allDone"]["rows"][4] == {
+        "name": "e.jpg",
+        "state": "Could not upload this photo. Try again.",
+    }
     assert r["third"] == [{"name": "d.jpg", "state": "Waiting..."}]
 
 

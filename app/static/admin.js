@@ -190,6 +190,8 @@
   if (typeof module !== "undefined" && module.exports) module.exports = Admin;
   if (typeof document === "undefined") return;
 
+  var Ui = root.Ui || require("./ui.js");
+  var showError = Ui.showError;
   var TYPE_ERROR = "Only JPEG, PNG, HEIC and WebP photos";
   var UPLOAD_LIMIT = 2;
   var SERVER_ERRORS = {
@@ -200,11 +202,9 @@
     "save failed": "The photo could not be saved",
     "already on the board": "This photo is already on the board"
   };
-  var STATUS_MS = 10000;
   var FIRST_PAGE = 12;
   var PAGE = 24;
-  var TOAST_MS = 4000;
-  var TOAST_FADE_MS = 400;
+  var UPLOAD_FAILED = "Could not upload this photo. Try again.";
 
   function $(id) {
     return document.getElementById(id);
@@ -218,8 +218,7 @@
   }
 
   function plainError(text) {
-    if (!text) return "Upload failed";
-    return SERVER_ERRORS[text] || text.charAt(0).toUpperCase() + text.slice(1);
+    return SERVER_ERRORS[text] || UPLOAD_FAILED;
   }
 
   function errorFromResponse(xhr) {
@@ -232,7 +231,7 @@
     if (body && body.errors && body.errors.length) return plainError(body.errors[0].error);
     if (body && typeof body.detail === "string") return plainError(body.detail);
     if (xhr.status === 413) return SERVER_ERRORS["too large"];
-    return "Upload failed (error " + xhr.status + ")";
+    return UPLOAD_FAILED;
   }
 
   function setCount(n) {
@@ -240,18 +239,14 @@
   }
 
   var nowShowingId = null;
+  var loadStatus = null;
 
-  function loadStatus() {
-    return getJSON("/api/status").then(function (s) {
-      setDisplayState(s.display_connected ? "Display online" : "Display offline");
-      nowShowingId = s.current_photo_id == null ? null : s.current_photo_id;
-      renderNowShowing();
-      var warn = diskWarning(s.disk_free_bytes);
-      $("disk-warning").textContent = warn;
-      $("disk-warning").hidden = !warn;
-    }).catch(function () {
-      setDisplayState("Server not reachable");
-    });
+  function onStatus(s) {
+    nowShowingId = s.current_photo_id == null ? null : s.current_photo_id;
+    renderNowShowing();
+    var warn = diskWarning(s.disk_free_bytes);
+    $("disk-warning").textContent = warn;
+    $("disk-warning").hidden = !warn;
   }
 
   function renderNowShowing() {
@@ -265,10 +260,6 @@
     img.alt = "On the TV now" + (p.caption ? ": " + p.caption : "");
     img.title = "On the TV now";
     img.hidden = false;
-  }
-
-  function setDisplayState(text) {
-    $("display-state").textContent = text;
   }
 
   var photos = [];
@@ -590,6 +581,7 @@
       $("grid-error").hidden = false;
     }).then(function () {
       retry.disabled = false;
+      $("grid-loading").hidden = true;
     });
   }
 
@@ -628,23 +620,6 @@
       grid.appendChild(buildTile(p));
     });
     updateGridMeta();
-  }
-
-  var toastTimer = null;
-
-  function showError(msg) {
-    var el = $("toast");
-    clearTimeout(toastTimer);
-    $("toast-text").textContent = msg;
-    el.classList.remove("fade");
-    el.hidden = false;
-    toastTimer = setTimeout(function () {
-      el.classList.add("fade");
-      toastTimer = setTimeout(function () {
-        el.hidden = true;
-        el.classList.remove("fade");
-      }, TOAST_FADE_MS);
-    }, TOAST_MS);
   }
 
   function send(method, url, body) {
@@ -878,6 +853,7 @@
       return;
     }
     var btn = $("photo-save");
+    if (btn.disabled) return;
     btn.disabled = true;
     return send("PATCH", "/api/photos/" + tileId(tile), patch).then(function () {
       for (var k in patch) p[k] = patch[k];
@@ -1005,7 +981,7 @@
         resolve();
       };
       xhr.onerror = function () {
-        row.fail("Network error, the upload did not finish");
+        row.fail(UPLOAD_FAILED);
         resolve();
       };
       xhr.send(form);
@@ -1122,8 +1098,7 @@
     $("coll-confirm-cancel").addEventListener("click", cancelDeleteColl);
 
     refreshGrid();
-    loadStatus();
-    setInterval(loadStatus, STATUS_MS);
+    loadStatus = Ui.status(onStatus);
     connectEvents();
   }
 

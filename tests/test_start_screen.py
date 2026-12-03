@@ -69,10 +69,11 @@ def test_enabled_icons_have_no_subtext(client):
 
 
 def test_start_status_refreshes_every_ten_seconds():
-    js = (ROOT / "static" / "start.js").read_text()
-    assert '"/api/status"' in js
-    assert "STATUS_MS = 10000" in js and "setInterval(loadStatus, STATUS_MS)" in js
-    assert '"Display online"' in js and '"Display offline"' in js
+    ui = (ROOT / "static" / "ui.js").read_text()
+    assert '"/api/status"' in ui
+    assert "STATUS_MS = 10000" in ui and "every(load, STATUS_MS)" in ui
+    assert '"Display online"' in ui and '"Display offline"' in ui
+    assert "Ui.status(" in (ROOT / "static" / "start.js").read_text()
 
 
 def test_photos_keeps_controls_and_back_link(client):
@@ -142,7 +143,7 @@ def test_start_has_five_icons_and_no_tv_controls(client):
 
 def test_start_js_is_only_the_status_poll():
     js = (ROOT / "static" / "start.js").read_text()
-    assert "/api/status" in js
+    assert "Ui.status(" in js
     for gone in ("/api/screens", "/api/settings", "tv-stops", "channel-timeout", "name-dialog"):
         assert gone not in js
 

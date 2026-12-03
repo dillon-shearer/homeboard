@@ -82,9 +82,8 @@
   if (typeof module !== "undefined" && module.exports) module.exports = Lists;
   if (typeof document === "undefined") return;
 
-  var STATUS_MS = 10000;
-  var TOAST_MS = 4000;
-  var TOAST_FADE_MS = 400;
+  var Ui = root.Ui || require("./ui.js");
+  var showError = Ui.showError;
   var MAX_BACKOFF_S = 30;
 
   function $(id) {
@@ -108,23 +107,6 @@
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r;
     });
-  }
-
-  var toastTimer = null;
-
-  function showError(msg) {
-    var el = $("toast");
-    clearTimeout(toastTimer);
-    $("toast-text").textContent = msg;
-    el.classList.remove("fade");
-    el.hidden = false;
-    toastTimer = setTimeout(function () {
-      el.classList.add("fade");
-      toastTimer = setTimeout(function () {
-        el.hidden = true;
-        el.classList.remove("fade");
-      }, TOAST_FADE_MS);
-    }, TOAST_MS);
   }
 
   function readTab() {
@@ -155,20 +137,12 @@
   var SWIPE_SLOP_PX = 8;
 
   function busy() {
-    return !!(editing || drag || swipe || openRow) || !$("name-dialog").hidden || !$("delete-dialog").hidden;
+    return !!(editing || drag || swipe || openRow) || !$("name-dialog").hidden || !$("delete-dialog").hidden || !$("clear-dialog").hidden;
   }
 
   function currentList() {
     for (var i = 0; i < lists.length; i++) if (lists[i].id === selected) return lists[i];
     return null;
-  }
-
-  function loadStatus() {
-    return getJSON("/api/status").then(function (s) {
-      $("display-state").textContent = s.display_connected ? "Display online" : "Display offline";
-    }).catch(function () {
-      $("display-state").textContent = "Server not reachable";
-    });
   }
 
   function load() {
@@ -179,6 +153,7 @@
     stale = false;
     return getJSON("/api/lists").then(function (data) {
       lists = data;
+      $("lists-loading").hidden = true;
       $("lists-error").hidden = true;
       if (busy()) {
         stale = true;
@@ -186,6 +161,7 @@
       }
       render();
     }).catch(function () {
+      $("lists-loading").hidden = true;
       $("panel").hidden = true;
       $("lists-empty").hidden = true;
       $("lists-error").hidden = false;
@@ -262,6 +238,7 @@
     pin.type = "button";
     pin.className = "w95-btn pin" + (item.pinned ? " on" : "");
     pin.title = item.pinned ? "Unpin" : "Pin";
+    pin.setAttribute("aria-label", "Pin");
     pin.setAttribute("aria-pressed", item.pinned ? "true" : "false");
     pin.textContent = "!";
     row.appendChild(pin);
@@ -653,8 +630,25 @@
     openDelete();
   }
 
+  function openClear() {
+    var list = currentList();
+    if (!list) return;
+    var n = list.items.filter(function (it) { return it.done; }).length;
+    $("clear-text").textContent = "Clear the " + n + " done item" + (n === 1 ? "" : "s") + "?";
+    $("clear-dialog").hidden = false;
+    $("confirm-clear").focus();
+  }
+
+  function closeClear() {
+    $("clear-dialog").hidden = true;
+    var back = $("clear-done");
+    if (!back.hidden) back.focus();
+    afterIdle();
+  }
+
   function clearDone() {
     var list = currentList();
+    closeClear();
     if (!list) return;
     send("POST", "/api/lists/" + list.id + "/clear-done").then(load, fail("Could not clear the done items. Try again."));
   }
@@ -774,7 +768,11 @@
     $("item-delete").addEventListener("click", askDeleteItem);
     $("item-confirm-delete").addEventListener("click", deleteItem);
     $("item-confirm-cancel").addEventListener("click", cancelDeleteItem);
-    $("clear-done").addEventListener("click", clearDone);
+    $("clear-done").addEventListener("click", openClear);
+    $("confirm-clear").addEventListener("click", clearDone);
+    $("clear-cancel").addEventListener("click", closeClear);
+    $("clear-close").addEventListener("click", closeClear);
+    $("clear-backdrop").addEventListener("click", closeClear);
     $("list-options").addEventListener("click", openOptions);
     $("list-form").addEventListener("submit", saveOptions);
     $("list-cancel").addEventListener("click", closeOptions);
@@ -796,11 +794,11 @@
       else if (!$("name-dialog").hidden) closeName();
       else if (!$("list-dialog").hidden) closeOptions();
       else if (!$("delete-dialog").hidden) closeDelete();
+      else if (!$("clear-dialog").hidden) closeClear();
     });
 
     load();
-    loadStatus();
-    setInterval(loadStatus, STATUS_MS);
+    Ui.status();
     connectEvents();
   }
 

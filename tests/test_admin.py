@@ -52,4 +52,4 @@ def test_admin_js_uses_xhr_progress_and_settings_js_puts():
     assert '"/api/settings"' not in js
     settings_js = (STATIC / "settings.js").read_text()
     assert 'send("PUT", "/api/settings", patch)' in settings_js
-    assert "/api/photos?all=1" in js and "/api/status" in js
+    assert "/api/photos?all=1" in js and "Ui.status(" in js

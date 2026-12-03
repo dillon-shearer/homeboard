@@ -182,3 +182,25 @@ def test_clock_size_steps_clamp_and_put_only_that_field():
         {"caption_size": 5},
     ]
     assert r["shown"] == 4
+
+
+@needs_node
+def test_typing_a_size_waits_for_a_whole_number_in_range():
+    r = _node(
+        """
+        await flush();
+        const box = $("clock-size");
+        box.value = "1";
+        box.fire("input");
+        await wait(450);
+        const early = { shown: box.value, puts: puts.length };
+        box.value = "11";
+        box.fire("input");
+        await wait(450);
+        console.log(JSON.stringify({ early: early, puts: puts, shown: box.value }));
+        """,
+        FORM_SETUP,
+    )
+    assert r["early"] == {"shown": "1", "puts": 0}
+    assert r["puts"] == [{"clock_size": 11}]
+    assert str(r["shown"]) == "11"

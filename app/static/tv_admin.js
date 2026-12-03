@@ -17,7 +17,8 @@
   if (typeof module !== "undefined" && module.exports) module.exports = TvAdmin;
   if (typeof document === "undefined") return;
 
-  var STATUS_MS = 10000;
+  var U = root.Ui || require("./ui.js");
+  var STATUS_MS = U.STATUS_MS;
   var MAX_BACKOFF_S = 30;
   var UP = '<svg viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,2 11,9 1,9" fill="#000"/></svg>';
   var DOWN = '<svg viewBox="0 0 12 12" aria-hidden="true"><polygon points="1,3 11,3 6,10" fill="#000"/></svg>';
@@ -27,6 +28,7 @@
   var editing = false;
   var loaded = false;
   var win = null;
+  var savingName = false;
   var lists = [];
   var allowed = {};
   var KIND_NAMES = { clock: "Clock", weather: "Weather", calendar: "Calendar", lists: "Lists", spotify: "Spotify" };
@@ -94,7 +96,7 @@
       renderSettings(s);
       return s;
     }).catch(function (err) {
-      showSettingsError(err.message + ". Try again.");
+      showSettingsError("Could not change what the TV shows. Try again.");
       loadSettings().catch(function () {});
       return null;
     });
@@ -190,8 +192,11 @@
     var t = ids[i];
     ids[i] = ids[j];
     ids[j] = t;
-    send("PUT", "/api/screens/order", { ids: ids }).then(setScreens).catch(function () {
-      $("display-state").textContent = "Server not reachable";
+    send("PUT", "/api/screens/order", { ids: ids }).then(function (list) {
+      showSettingsError("");
+      setScreens(list);
+    }).catch(function () {
+      showSettingsError("Could not move the screen. Try again.");
       loadScreens();
     });
   }
@@ -216,9 +221,13 @@
       $("name-input").focus();
       return;
     }
+    if (savingName) return;
+    savingName = true;
     send("POST", "/api/screens", { name: name }).then(function (created) {
+      savingName = false;
       return closeName().then(function () { openScreen(created); });
     }).catch(function () {
+      savingName = false;
       $("name-error").hidden = false;
     });
   }
@@ -376,7 +385,7 @@
     win = { id: screen.id, name: screen.name, widgets: [], selected: null, cell: null };
     $("screen-name").value = screen.name;
     showScreenError("");
-    $("screen-layout").textContent = "";
+    $("screen-layout").textContent = "Loading...";
     $("widget-row").hidden = true;
     $("widget-add").hidden = true;
     $("screen-delete-dialog").hidden = true;
@@ -506,13 +515,9 @@
     });
   }
 
-  function loadStatus() {
-    getJSON("/api/status").then(function (s) {
-      $("display-state").textContent = s.display_connected ? "Display online" : "Display offline";
-      if (s.channel) showChannel(s.channel, s.screen_id);
-    }).catch(function () {
-      $("display-state").textContent = "Server not reachable";
-    });
+  function onStatus(e) {
+    var s = e.detail || {};
+    if (s.channel) showChannel(s.channel, s.screen_id);
   }
 
   function onSettingsChanged() {
@@ -551,10 +556,9 @@
   function init() {
     if ($("tv-stops")) initScreens();
     loadSettings().catch(function () {
-      showSettingsError("Could not load settings");
+      showSettingsError("Could not load what the TV shows. Try again.");
     });
-    loadStatus();
-    setInterval(loadStatus, STATUS_MS);
+    document.addEventListener("homeboard:status", onStatus);
     connectEvents();
   }
 
@@ -590,7 +594,7 @@
       else if (!$("screen-dialog").hidden) closeScreen();
     });
     loadScreens();
-    setInterval(loadScreens, STATUS_MS);
+    U.every(loadScreens, STATUS_MS);
   }
 
   init();

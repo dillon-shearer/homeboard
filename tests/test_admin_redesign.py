@@ -23,7 +23,7 @@ def test_photos_window_with_start_link_and_status_bar(page):
     assert '<span class="w95-title-text">Photos</span>' in page
     assert '<a class="w95-back" href="/admin">Start</a>' in page
     assert '<div class="w95-statusbar" role="status">' in page
-    assert '"Display online"' in JS and '"Display offline"' in JS
+    assert "Ui.status(onStatus)" in JS
     assert "status-dot" not in page and "status-dot" not in JS
 
 
@@ -82,4 +82,4 @@ def test_upload_progress_window(page):
 
 def test_toast_is_a_message_box(page):
     assert 'role="alert"' in page
-    assert "function showError(msg)" in JS
+    assert "var showError = Ui.showError;" in JS

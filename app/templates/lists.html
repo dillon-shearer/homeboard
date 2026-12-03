@@ -40,9 +40,10 @@
 <button type="button" id="list-options" class="w95-btn gear" aria-label="List options" title="List options"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="#000" fill-rule="evenodd" d="M7 1h2l.4 1.8 1.2.5 1.6-1 1.4 1.4-1 1.6.5 1.2L15 7v2l-1.8.4-.5 1.2 1 1.6-1.4 1.4-1.6-1-1.2.5L9 15H7l-.4-1.8-1.2-.5-1.6 1-1.4-1.4 1-1.6-.5-1.2L1 9V7l1.8-.4.5-1.2-1-1.6 1.4-1.4 1.6 1 1.2-.5zM8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg></button>
 </form>
 <ul id="items" class="items"></ul>
-<p id="items-empty" class="items-empty" hidden>Nothing on this list yet.</p>
+<p id="items-empty" class="items-empty" hidden>Nothing on this list yet. Type an item above and tap Add.</p>
 <button type="button" id="clear-done" class="w95-btn clear-done" hidden>Clear done</button>
 </div>
+<p id="lists-loading" class="empty w95-sunken">Loading...</p>
 <p id="lists-empty" class="empty w95-sunken" hidden>No lists yet. Tap + to make one.</p>
 <div id="lists-error" class="empty w95-sunken" role="alert" hidden>
 <p class="error">Could not load the lists.</p>
@@ -50,8 +51,8 @@
 </div>
 </div>
 <div class="w95-statusbar" role="status">
-<span id="list-count">0 lists</span>
-<span id="display-state">Display ...</span>
+<span id="list-count">Loading...</span>
+<span id="display-state">Loading...</span>
 </div>
 </main>
 
@@ -119,6 +120,25 @@
 </div>
 </div>
 </div>
+<div id="clear-dialog" class="modal" hidden>
+<div id="clear-backdrop" class="modal-backdrop"></div>
+<div class="w95-window dialog" role="dialog" aria-modal="true" aria-labelledby="clear-title">
+<div class="w95-titlebar">
+<span id="clear-title" class="w95-title-text">Clear done</span>
+<button type="button" id="clear-close" class="title-close" aria-label="Close"><span class="w95-close" aria-hidden="true"></span></button>
+</div>
+<div class="w95-body">
+<div class="confirm">
+<svg class="confirm-icon" viewBox="0 0 32 32" aria-hidden="true"><polygon points="16,2 31,29 1,29" fill="#000"/><polygon points="16,5 28,27 4,27" fill="#ffff00"/><rect x="14.5" y="11" width="3" height="9" fill="#000"/><rect x="14.5" y="22" width="3" height="3" fill="#000"/></svg>
+<p id="clear-text">Clear the done items?</p>
+</div>
+<div class="buttons">
+<button type="button" id="confirm-clear" class="w95-btn default">Clear</button>
+<button type="button" id="clear-cancel" class="w95-btn">Cancel</button>
+</div>
+</div>
+</div>
+</div>
 <div id="item-dialog" class="modal" hidden>
 <div id="item-backdrop" class="modal-backdrop"></div>
 <div class="w95-window dialog" role="dialog" aria-modal="true" aria-labelledby="item-title">
@@ -151,6 +171,7 @@
 </div>
 </div>
 </div>
+<script src="{{ static_url('ui.js') }}"></script>
 <script src="{{ static_url('lists.js') }}"></script>
 </body>
 </html>

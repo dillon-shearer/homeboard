@@ -53,7 +53,7 @@ def test_calendar_page_has_month_controls_and_dialog(client):
         assert f'<option value="{value}">{label}</option>' in page
     for label in ("Delete", "Save", "Cancel", "Add Event", "Today"):
         assert f">{label}</button>" in page
-    assert ">Nothing on this day.<" in page
+    assert ">Nothing on this day. Tap Add Event to add one.<" in page
 
 
 def test_start_calendar_icon_links(client):

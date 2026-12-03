@@ -34,6 +34,7 @@ AREAS = {
             "app/routes_lists.py",
             "app/static/lists.js",
             "app/static/lists.css",
+            "app/static/ui.js",
             "app/templates/lists.html",
         ],
         [
@@ -47,6 +48,7 @@ AREAS = {
         [
             "app/routes_lists.py",
             "app/static/tv_admin.js",
+            "app/static/ui.js",
         ],
         [
             "tests/test_tv_screens.py",
@@ -69,6 +71,7 @@ AREAS = {
             "app/static/calendar.js",
             "app/static/calendar.css",
             "app/static/calendar_util.js",
+            "app/static/ui.js",
             "app/templates/calendar.html",
         ],
         [
@@ -84,6 +87,7 @@ AREAS = {
             "app/routes_collections.py",
             "app/images.py",
             "app/static/admin.js",
+            "app/static/ui.js",
             "app/templates/admin.html",
         ],
         [
@@ -203,6 +207,7 @@ AREAS = {
             "app/nightdim.py",
             "app/static/settings.js",
             "app/static/settings_sound.js",
+            "app/static/ui.js",
             "app/templates/settings.html",
         ],
         [
@@ -244,6 +249,7 @@ AREAS = {
             "app/auth.py",
             "app/static/start.js",
             "app/static/about.js",
+            "app/static/ui.js",
             "app/templates/start.html",
             "app/templates/about.html",
         ],

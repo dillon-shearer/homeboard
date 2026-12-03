@@ -201,6 +201,10 @@
 .day-events .text {
   flex: 1;
   min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
@@ -238,10 +242,6 @@
   min-width: 0;
 }
 
-.buttons .del {
-  margin-right: auto;
-}
-
 @media (pointer: coarse) {
   .w95-select {
     font-size: 16px;
@@ -250,5 +250,6 @@
 
   .month .w95-btn {
     min-height: 44px;
+    min-width: 44px;
   }
 }

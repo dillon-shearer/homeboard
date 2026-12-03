@@ -65,12 +65,12 @@
 <button type="button" id="add-event" class="w95-btn default">Add Event</button>
 </div>
 <ul id="day-events" class="day-events"></ul>
-<p id="day-empty" class="day-empty" hidden>Nothing on this day.</p>
+<p id="day-empty" class="day-empty" hidden>Nothing on this day. Tap Add Event to add one.</p>
 </section>
 </div>
 <div class="w95-statusbar" role="status">
-<span id="month-count">0 events this month</span>
-<span id="display-state">Display ...</span>
+<span id="month-count">Loading...</span>
+<span id="display-state">Loading...</span>
 </div>
 </main>
 
@@ -126,6 +126,7 @@
 </div>
 </div>
 </div>
+<script src="{{ static_url('ui.js') }}"></script>
 <script src="{{ static_url('calendar_util.js') }}"></script>
 <script src="{{ static_url('calendar.js') }}"></script>
 </body>

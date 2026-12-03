@@ -137,14 +137,14 @@
 <section class="w95-group settings" aria-labelledby="group-sound">
 <h2 id="group-sound" class="w95-legend">Sound</h2>
 <h3 class="sound-sub">Spotify</h3>
-<p id="spotify-state" class="sound-line">Checking...</p>
+<p id="spotify-state" class="sound-line">Loading...</p>
 <p id="spotify-resign" class="sound-line" hidden>Sign in to Spotify again to show the queue.</p>
 <div class="w95-row">
 <a id="spotify-login" class="w95-btn" href="/api/spotify/login" hidden>Sign in to Spotify</a>
 <button type="button" id="spotify-unlink" class="w95-btn" hidden>Unlink</button>
 </div>
 <h3 class="sound-sub">Speaker</h3>
-<p id="speaker-state" class="sound-line">Checking...</p>
+<p id="speaker-state" class="sound-line">Loading...</p>
 <p id="soloist-warning" class="error" hidden></p>
 <div class="w95-row">
 <button type="button" id="speaker-connect" class="w95-btn">Connect</button>
@@ -168,7 +168,9 @@
 <div class="form">
 <label for="brightness">Brightness</label>
 <div class="volume-row">
+<button type="button" id="brightness-minus" class="w95-btn volume-step" aria-label="Brightness down">&minus;</button>
 <input id="brightness" class="volume-slider" type="range" min="10" max="100" step="1">
+<button type="button" id="brightness-plus" class="w95-btn volume-step" aria-label="Brightness up">+</button>
 <span id="brightness-value" class="volume-value">--%</span>
 </div>
 <div class="checks">
@@ -196,7 +198,7 @@
 <p id="settings-error" class="error" hidden></p>
 </div>
 <div class="w95-statusbar" role="status">
-<span id="display-state">Display ...</span>
+<span id="display-state">Loading...</span>
 </div>
 </main>
 
@@ -241,6 +243,7 @@
 </div>
 </div>
 
+<script src="{{ static_url('ui.js') }}"></script>
 <script src="{{ static_url('player.js') }}"></script>
 <script src="{{ static_url('settings.js') }}"></script>
 <script src="{{ static_url('showall.js') }}"></script>
